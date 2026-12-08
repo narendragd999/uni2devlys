@@ -13,6 +13,7 @@ import {
   suggestFilename
 } from "./core/parser.js";
 import { DUMMY_SAMPLE, LETTER_TEMPLATES, SNIPPETS } from "./core/templates.js";
+import { generateDocxBlob } from "./core/docx-exporter.js";
 import {
   initStorageAndMigrate,
   listProfiles,
@@ -1147,10 +1148,9 @@ batchInputEl.addEventListener("change", async (e) => {
   if (!files.length) return;
   statusEl.textContent = `Batch converting ${files.length} file(s)...`;
   try {
-    const [{ default: JSZip }, { importDocumentFile }, { generateDocxBlob }] = await Promise.all([
+    const [{ default: JSZip }, { importDocumentFile }] = await Promise.all([
       import("jszip"),
-      import("./core/importers.js"),
-      import("./core/docx-exporter.js")
+      import("./core/importers.js")
     ]);
     const zip = new JSZip();
     const [hFont, eFont, hSize, eSize] = getOpts();
@@ -1258,7 +1258,6 @@ document.getElementById("btnCopyWord").addEventListener("click", async () => {
 document.getElementById("btnDownloadDocx").addEventListener("click", async () => {
   statusEl.textContent = "Generating native .docx...";
   try {
-    const { generateDocxBlob } = await import("./core/docx-exporter.js");
     const [hFont, eFont, hSize, eSize] = getOpts();
     const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
     const blob = await generateDocxBlob({
