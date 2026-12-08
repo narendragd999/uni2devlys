@@ -1,0 +1,62 @@
+import { describe, it, expect } from "vitest";
+import { buildAiRequest, parseAiResponse } from "../src/core/ai-writer.js";
+
+describe("AI Letter Writer", () => {
+  it("builds a multimodal Google Gemini request when a screenshot is attached", () => {
+    const req = buildAiRequest({
+      provider: "gemini",
+      apiKey: "AIzaTestKey123",
+      model: "gemini-2.5-flash",
+      docType: "reply_reference",
+      prompt: "Draft a clarification notice based on this screenshot",
+      referenceImage: {
+        mimeType: "image/jpeg",
+        base64: "AQIDBA==",
+        dataUrl: "data:image/jpeg;base64,AQIDBA=="
+      }
+    });
+
+    expect(req.useProxy).toBe(false);
+    expect(req.url).toContain("generativelanguage.googleapis.com");
+    expect(req.body.contents[0].parts).toHaveLength(2);
+    expect(req.body.contents[0].parts[1].inline_data.data).toBe("AQIDBA==");
+  });
+
+  it("auto-selects NVIDIA Vision model when an image is attached to a text-only NVIDIA model", () => {
+    const req = buildAiRequest({
+      provider: "nvidia",
+      apiKey: "nvapi-test",
+      model: "meta/llama-3.3-70b-instruct",
+      docType: "office_order",
+      prompt: "Create office order from this image",
+      referenceText: "",
+      referenceImage: {
+        mimeType: "image/jpeg",
+        base64: "AQID",
+        dataUrl: "data:image/jpeg;base64,AQID"
+      }
+    });
+
+    expect(req.useProxy).toBe(true);
+    expect(req.url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+    expect(req.body.model).toBe("meta/llama-3.2-90b-vision-instruct");
+    expect(req.body.messages[1].content[1].image_url.url).toBe("data:image/jpeg;base64,AQID");
+  });
+
+  it("includes extracted reference document text and strips markdown fences from responses", () => {
+    const req = buildAiRequest({
+      provider: "nvidia",
+      apiKey: "nvapi-test",
+      model: "meta/llama-3.3-70b-instruct",
+      docType: "memo",
+      prompt: "Reply to this memo",
+      referenceText: "Ref No. 123 dated 01.12.2026"
+    });
+    expect(req.body.messages[1].content).toContain("Ref No. 123 dated 01.12.2026");
+
+    const parsed = parseAiResponse("gemini", {
+      candidates: [{ content: { parts: [{ text: "```markdown\n**विषय:** टेस्ट\n```" }] } }]
+    });
+    expect(parsed).toBe("**विषय:** टेस्ट");
+  });
+});

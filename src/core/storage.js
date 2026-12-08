@@ -173,3 +173,26 @@ export async function importAllData(payload) {
     await db.put("meta", payload.activeProfileId, "active_profile_id");
   }
 }
+
+export async function getAiSettings() {
+  const db = await getDb();
+  return (await db.get("meta", "ai_settings")) || {
+    provider: "gemini",
+    model: "gemini-2.5-flash",
+    apiKey: "",
+    customBaseUrl: "",
+    rememberKey: true
+  };
+}
+
+export async function saveAiSettings(settings) {
+  const db = await getDb();
+  const toStore = {
+    provider: settings.provider || "gemini",
+    model: settings.model || "",
+    customBaseUrl: settings.customBaseUrl || "",
+    rememberKey: Boolean(settings.rememberKey),
+    apiKey: settings.rememberKey ? (settings.apiKey || "") : ""
+  };
+  await db.put("meta", toStore, "ai_settings");
+}

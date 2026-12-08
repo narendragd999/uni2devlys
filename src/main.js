@@ -31,8 +31,11 @@ import {
   saveCustomTemplate,
   deleteCustomTemplate,
   exportAllData,
-  importAllData
+  importAllData,
+  getAiSettings,
+  saveAiSettings
 } from "./core/storage.js";
+import { AI_PROVIDERS, generateLetterWithAI } from "./core/ai-writer.js";
 
 // ---- DOM Elements ----
 const inputEl = document.getElementById("inputEditor");
@@ -77,6 +80,7 @@ const btnFillPlaceholders = document.getElementById("btnFillPlaceholders");
 const placeholderModalEl = document.getElementById("placeholderModal");
 const placeholderFieldsEl = document.getElementById("placeholderFields");
 const helpModalEl = document.getElementById("helpModal");
+const aiModalEl = document.getElementById("aiModal");
 
 const modeBtns = document.querySelectorAll(".mode-btn");
 const editorSizeEl = document.getElementById("editorSizeInput");
@@ -537,6 +541,7 @@ function closeAllModals() {
   tplModalEl.style.display = "none";
   placeholderModalEl.style.display = "none";
   helpModalEl.style.display = "none";
+  if (aiModalEl) aiModalEl.style.display = "none";
   closeAllDropdowns();
 }
 
@@ -554,7 +559,7 @@ document.addEventListener("keydown", (e) => {
     setFocusPane("split");
   }
 });
-[tplModalEl, placeholderModalEl, helpModalEl].forEach(m => {
+[tplModalEl, placeholderModalEl, helpModalEl, aiModalEl].filter(Boolean).forEach(m => {
   m.addEventListener("click", (e) => {
     if (e.target === m) closeAllModals();
   });
@@ -1942,7 +1947,239 @@ async function bootstrap() {
     setEditorFromMarkdown(DUMMY_SAMPLE);
   }
   refreshFontWarning();
+  initAiAssistant();
   initAdSense();
+}
+
+/**
+ * Wires the local-first AI Letter Assistant modal (Gemini & NVIDIA NIM)
+ * with reference file (.pdf/.docx/.txt/.md) and screenshot upload/paste support.
+ */
+function initAiAssistant() {
+  const btnOpen = document.getElementById("btnAiDraft");
+  if (!btnOpen || !aiModalEl) return;
+
+  const providerEl = document.getElementById("aiProviderSelect");
+  const modelEl = document.getElementById("aiModelSelect");
+  const customUrlWrapEl = document.getElementById("aiCustomUrlWrap");
+  const customUrlEl = document.getElementById("aiCustomUrlInput");
+  const apiKeyEl = document.getElementById("aiApiKeyInput");
+  const rememberEl = document.getElementById("chkAiRememberKey");
+  const docTypeEl = document.getElementById("aiDocTypeSelect");
+  const placeholdersEl = document.getElementById("chkAiPlaceholders");
+  const promptEl = document.getElementById("aiPromptInput");
+  const outputEl = document.getElementById("aiOutputText");
+  const statusAiEl = document.getElementById("aiStatusText");
+
+  const refFileEl = document.getElementById("aiRefFileInput");
+  const btnAttachRef = document.getElementById("btnAiAttachRef");
+  const btnClearRef = document.getElementById("btnAiClearRef");
+  const refPreviewEl = document.getElementById("aiRefPreview");
+  const refThumbEl = document.getElementById("aiRefThumb");
+  const refInfoEl = document.getElementById("aiRefInfo");
+
+  let refText = "";
+  let refImage = null;
+
+  function populateModels(provider, selectedModel = "") {
+    const cfg = AI_PROVIDERS[provider] || AI_PROVIDERS.gemini;
+    modelEl.innerHTML = "";
+    cfg.models.forEach(m => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.label;
+      modelEl.appendChild(opt);
+    });
+    if (selectedModel && cfg.models.some(m => m.id === selectedModel)) {
+      modelEl.value = selectedModel;
+    }
+    customUrlWrapEl.style.display = provider === "openai_compat" ? "block" : "none";
+  }
+
+  async function persistSettings() {
+    await saveAiSettings({
+      provider: providerEl.value,
+      model: modelEl.value,
+      apiKey: apiKeyEl.value,
+      customBaseUrl: customUrlEl.value,
+      rememberKey: rememberEl.checked
+    });
+  }
+
+  function clearReference() {
+    refText = "";
+    refImage = null;
+    refFileEl.value = "";
+    refPreviewEl.style.display = "none";
+    refThumbEl.style.display = "none";
+    refThumbEl.removeAttribute("src");
+    refInfoEl.textContent = "";
+    btnClearRef.style.display = "none";
+  }
+
+  async function attachImageBlob(fileOrBlob, name = "pasted-screenshot.png") {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const mimeType = "image/jpeg";
+        const dataUrl = canvas.toDataURL(mimeType, 0.88);
+        const base64 = dataUrl.split(",")[1] || "";
+        refImage = { mimeType, base64, dataUrl };
+        refText = "";
+        refThumbEl.src = dataUrl;
+        refThumbEl.style.display = "block";
+        refInfoEl.textContent = `Screenshot/Image: ${name} (${canvas.width}×${canvas.height})`;
+        refPreviewEl.style.display = "flex";
+        btnClearRef.style.display = "inline-block";
+        statusAiEl.textContent = "Screenshot attached for AI reference.";
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(fileOrBlob);
+  }
+
+  async function handleReferenceFile(file) {
+    if (!file) return;
+    if (file.type && file.type.startsWith("image/")) {
+      await attachImageBlob(file, file.name);
+      return;
+    }
+    statusAiEl.textContent = `Reading ${file.name}...`;
+    try {
+      const { importDocumentFile } = await import("./core/importers.js");
+      const res = await importDocumentFile(file);
+      let extracted = res.content || "";
+      if (res.type === "html") {
+        const tmp = new DOMParser().parseFromString(extracted, "text/html");
+        extracted = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
+      }
+      refText = extracted.trim();
+      refImage = null;
+      refThumbEl.style.display = "none";
+      refInfoEl.textContent = `Document: ${file.name} (${refText.length} chars extracted)`;
+      refPreviewEl.style.display = "flex";
+      btnClearRef.style.display = "inline-block";
+      statusAiEl.textContent = `Attached ${file.name} as reference.`;
+    } catch (err) {
+      statusAiEl.textContent = `Could not read file: ${err.message}`;
+    }
+  }
+
+  getAiSettings().then(saved => {
+    providerEl.value = saved.provider || "gemini";
+    populateModels(providerEl.value, saved.model);
+    apiKeyEl.value = saved.apiKey || "";
+    customUrlEl.value = saved.customBaseUrl || "";
+    rememberEl.checked = typeof saved.rememberKey === "boolean" ? saved.rememberKey : true;
+  });
+
+  providerEl.addEventListener("change", () => {
+    populateModels(providerEl.value);
+    persistSettings();
+  });
+  modelEl.addEventListener("change", persistSettings);
+  rememberEl.addEventListener("change", persistSettings);
+  customUrlEl.addEventListener("change", persistSettings);
+  apiKeyEl.addEventListener("change", persistSettings);
+
+  btnOpen.addEventListener("click", () => {
+    closeAllDropdowns();
+    aiModalEl.style.display = "flex";
+  });
+  document.getElementById("btnCloseAi").addEventListener("click", () => {
+    aiModalEl.style.display = "none";
+  });
+
+  btnAttachRef.addEventListener("click", () => refFileEl.click());
+  refFileEl.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) handleReferenceFile(f);
+  });
+  btnClearRef.addEventListener("click", clearReference);
+
+  aiModalEl.addEventListener("paste", (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        e.preventDefault();
+        const blob = item.getAsFile();
+        if (blob) attachImageBlob(blob, "pasted-screenshot.png");
+        break;
+      }
+    }
+  });
+
+  document.getElementById("btnAiTestKey").addEventListener("click", async () => {
+    statusAiEl.textContent = "Testing API key...";
+    try {
+      await persistSettings();
+      const out = await generateLetterWithAI({
+        provider: providerEl.value,
+        apiKey: apiKeyEl.value,
+        model: modelEl.value,
+        customBaseUrl: customUrlEl.value,
+        docType: "official_letter",
+        prompt: "Reply with just: Connection OK"
+      });
+      statusAiEl.textContent = `✓ Key verified (${out.slice(0, 32)})`;
+    } catch (err) {
+      statusAiEl.textContent = `✗ Error: ${err.message}`;
+    }
+  });
+
+  document.getElementById("btnAiGenerate").addEventListener("click", async () => {
+    const genBtn = document.getElementById("btnAiGenerate");
+    genBtn.disabled = true;
+    statusAiEl.textContent = "Generating Hindi letter with AI...";
+    try {
+      await persistSettings();
+      const draft = await generateLetterWithAI({
+        provider: providerEl.value,
+        apiKey: apiKeyEl.value,
+        model: modelEl.value,
+        customBaseUrl: customUrlEl.value,
+        docType: docTypeEl.value,
+        prompt: promptEl.value,
+        currentText: inputEl.innerText || "",
+        referenceText: refText,
+        referenceImage: refImage,
+        usePlaceholders: placeholdersEl.checked
+      });
+      outputEl.value = draft;
+      statusAiEl.textContent = "✓ Draft ready! Review or edit below, then insert into editor.";
+    } catch (err) {
+      statusAiEl.textContent = `✗ ${err.message}`;
+    } finally {
+      genBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("btnAiReplaceEditor").addEventListener("click", () => {
+    const text = outputEl.value.trim();
+    if (!text) return;
+    setEditorFromMarkdown(text);
+    aiModalEl.style.display = "none";
+    statusEl.textContent = "Inserted AI-generated letter and converted to DevLys 010.";
+  });
+
+  document.getElementById("btnAiInsertCursor").addEventListener("click", () => {
+    const text = outputEl.value.trim();
+    if (!text) return;
+    aiModalEl.style.display = "none";
+    inputEl.focus();
+    document.execCommand("insertHTML", false, markdownToEditorHtml(text));
+    recompute();
+    statusEl.textContent = "Inserted AI draft at cursor.";
+  });
 }
 
 /**

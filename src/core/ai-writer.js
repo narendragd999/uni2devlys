@@ -1,0 +1,206 @@
+/**
+ * Client-side AI Letter Writer supporting Google Gemini (direct CORS)
+ * and NVIDIA NIM / OpenAI-compatible APIs (via stateless /api/ai-proxy).
+ */
+
+export const AI_PROVIDERS = {
+  gemini: {
+    label: "Google Gemini",
+    models: [
+      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Fast + Vision)", vision: true },
+      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (Best Quality + Vision)", vision: true }
+    ]
+  },
+  nvidia: {
+    label: "NVIDIA NIM",
+    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+    visionFallback: "meta/llama-3.2-90b-vision-instruct",
+    models: [
+      { id: "meta/llama-3.3-70b-instruct", label: "Llama 3.3 70B Instruct", vision: false },
+      { id: "meta/llama-3.2-90b-vision-instruct", label: "Llama 3.2 90B Vision (Screenshot + Text)", vision: true },
+      { id: "nvidia/llama-3.1-nemotron-70b-instruct", label: "Nemotron 70B Instruct", vision: false },
+      { id: "qwen/qwen2.5-72b-instruct", label: "Qwen 2.5 72B Instruct", vision: false }
+    ]
+  },
+  openai_compat: {
+    label: "OpenAI / Groq / Custom",
+    endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    models: [
+      { id: "llama-3.3-70b-versatile", label: "Groq: Llama 3.3 70B", vision: false },
+      { id: "meta-llama/llama-4-scout-17b-16e-instruct", label: "Groq: Llama 4 Scout (Vision)", vision: true },
+      { id: "gpt-4o-mini", label: "OpenAI: GPT-4o mini (Vision)", vision: true }
+    ]
+  }
+};
+
+const DOC_TYPE_HINTS = {
+  office_order: "कार्यालय आदेश (Office Order) — formal numbered order format with क्रम संख्या, विषय, आदेश बिंदुओं, and भवदीय/हस्ताक्षर block.",
+  memo: "कार्यालय ज्ञापन / स्पष्टीकरण (Office Memo / Clarification Notice) — formal memo format with विषय, स्पष्टीकरण विवरण, समय-सीमा, and हस्ताक्षर block.",
+  official_letter: "विभागीय पत्र (Official Government Letter) — प्रेषिती (प्रति), विषय, संदर्भ, महोदय, मुख्य विवरण, and भवदीय block.",
+  circular: "परिपत्र (Circular / Guidelines) — formal circular addressed to all concerned officers/departments with clear bullet/numbered instructions.",
+  meeting_notice: "बैठक सूचना (Meeting Notice) — date, time, venue, agenda table/points, and attendance instruction.",
+  reply_reference: "Write a formal Hindi official reply/action letter based directly on the attached reference document or screenshot.",
+  polish: "Improve grammar, clarity, and formal official Hindi tone of the provided text while preserving all facts, names, dates, numbers, and English technical terms.",
+  translate_hi: "Translate the provided English text/document into formal official Hindi while keeping technical terms, IDs, codes, URLs, and numbers in English."
+};
+
+export function buildSystemPrompt(docType = "official_letter", usePlaceholders = false) {
+  const hint = DOC_TYPE_HINTS[docType] || DOC_TYPE_HINTS.official_letter;
+  const placeholderRule = usePlaceholders
+    ? "Where specific names, dates, or office details are missing, use clean {{placeholder_name}} tags (e.g., {{कार्यालय_नाम}}, {{दिनांक}}, {{विषय}})."
+    : "Write complete, ready-to-use text without unnecessary placeholders unless the user asked for a template.";
+
+  return [
+    "You are an expert Indian/Rajasthan government and office correspondence drafter.",
+    `Task style: ${hint}`,
+    "Output ONLY clean Unicode Hindi (Devanagari) mixed with English technical terms, numbers, codes, emails, and IDs where appropriate.",
+    "Format the letter cleanly using simple Markdown: # or **bold** for headings/labels (like विषय:, संदर्भ:), 1. 2. for numbered points, and Markdown tables if tabular data is needed.",
+    placeholderRule,
+    "Do NOT wrap your output in ```markdown code fences, and do NOT include conversational preamble or explanations—output only the letter content."
+  ].join("\n");
+}
+
+export function buildUserInstruction({ docType, prompt, currentText, referenceText }) {
+  const parts = [];
+  if (prompt && prompt.trim()) {
+    parts.push(`User instruction:\n${prompt.trim()}`);
+  }
+  if (referenceText && referenceText.trim()) {
+    const trimmedRef = referenceText.trim().slice(0, 12000);
+    parts.push(`Reference document content:\n---\n${trimmedRef}\n---`);
+  }
+  if ((docType === "polish" || docType === "translate_hi") && currentText && currentText.trim()) {
+    parts.push(`Current editor text to process:\n---\n${currentText.trim().slice(0, 12000)}\n---`);
+  } else if (!parts.length && currentText && currentText.trim()) {
+    parts.push(`Draft based on this context:\n${currentText.trim().slice(0, 6000)}`);
+  }
+  if (!parts.length) {
+    parts.push("Draft a standard formal Hindi official letter.");
+  }
+  return parts.join("\n\n");
+}
+
+export function buildAiRequest({
+  provider = "gemini",
+  apiKey = "",
+  model = "",
+  docType = "official_letter",
+  prompt = "",
+  currentText = "",
+  referenceText = "",
+  referenceImage = null,
+  usePlaceholders = false,
+  customBaseUrl = ""
+}) {
+  const key = (apiKey || "").trim();
+  if (!key) throw new Error("Please enter an API key first.");
+
+  const systemPrompt = buildSystemPrompt(docType, usePlaceholders);
+  const userText = buildUserInstruction({ docType, prompt, currentText, referenceText });
+
+  if (provider === "gemini") {
+    const chosenModel = model || AI_PROVIDERS.gemini.models[0].id;
+    const parts = [{ text: userText }];
+    if (referenceImage && referenceImage.base64) {
+      parts.push({
+        inline_data: {
+          mime_type: referenceImage.mimeType || "image/png",
+          data: referenceImage.base64
+        }
+      });
+    }
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(key)}`,
+      useProxy: false,
+      headers: { "Content-Type": "application/json" },
+      body: {
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: { temperature: 0.35, maxOutputTokens: 2048 }
+      }
+    };
+  }
+
+  // OpenAI-compatible (NVIDIA NIM, Groq, OpenAI, Custom)
+  const providerCfg = AI_PROVIDERS[provider] || AI_PROVIDERS.nvidia;
+  let chosenModel = model || providerCfg.models[0].id;
+  if (referenceImage && provider === "nvidia") {
+    const modelMeta = providerCfg.models.find(m => m.id === chosenModel);
+    if (modelMeta && !modelMeta.vision) {
+      chosenModel = AI_PROVIDERS.nvidia.visionFallback;
+    }
+  }
+
+  const targetUrl = (provider === "openai_compat" && customBaseUrl && customBaseUrl.trim())
+    ? customBaseUrl.trim()
+    : providerCfg.endpoint;
+
+  const userContent = referenceImage && referenceImage.dataUrl
+    ? [
+        { type: "text", text: userText },
+        { type: "image_url", image_url: { url: referenceImage.dataUrl } }
+      ]
+    : userText;
+
+  return {
+    url: targetUrl,
+    useProxy: true,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`
+    },
+    body: {
+      model: chosenModel,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userContent }
+      ],
+      temperature: 0.35,
+      max_tokens: 2048
+    }
+  };
+}
+
+export function cleanAiOutput(text) {
+  return (text || "")
+    .replace(/^```(?:markdown|md|text)?\s*\n?/i, "")
+    .replace(/\n?```\s*$/i, "")
+    .trim();
+}
+
+export function parseAiResponse(provider, data) {
+  if (!data) throw new Error("Empty response from AI provider.");
+  if (data.error) {
+    const msg = typeof data.error === "string" ? data.error : (data.error.message || JSON.stringify(data.error));
+    throw new Error(msg);
+  }
+  if (provider === "gemini") {
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+    if (!text.trim()) throw new Error("Gemini returned an empty response.");
+    return cleanAiOutput(text);
+  }
+  const text = data.choices?.[0]?.message?.content || "";
+  if (!text.trim()) throw new Error("AI model returned an empty response.");
+  return cleanAiOutput(text);
+}
+
+export async function generateLetterWithAI(opts) {
+  const req = buildAiRequest(opts);
+  const fetchUrl = req.useProxy ? "/api/ai-proxy" : req.url;
+  const fetchBody = req.useProxy
+    ? JSON.stringify({ targetUrl: req.url, payload: req.body })
+    : JSON.stringify(req.body);
+
+  const res = await fetch(fetchUrl, {
+    method: "POST",
+    headers: req.headers,
+    body: fetchBody
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const errMsg = (data && (data.error?.message || data.error || data.detail)) || `HTTP ${res.status}`;
+    throw new Error(typeof errMsg === "string" ? errMsg : JSON.stringify(errMsg));
+  }
+  return parseAiResponse(opts.provider, data);
+}

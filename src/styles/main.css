@@ -627,6 +627,12 @@ main.focus-preview ~ .ad-slot {
   gap: 14px;
 }
 
+#aiModal .modal-card {
+  width: min(860px, 95vw);
+  max-height: 94vh;
+  padding: 20px 24px;
+}
+
 .override-row {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
