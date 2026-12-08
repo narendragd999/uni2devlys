@@ -44,6 +44,11 @@ const fontWarnPill = document.getElementById("fontWarnPill");
 const chkTemplateEl = document.getElementById("chkTemplate");
 const hdrInputEl = document.getElementById("hdrInput");
 const ftrInputEl = document.getElementById("ftrInput");
+const chkHdrLineEl = document.getElementById("chkHdrLine");
+const chkFtrLineEl = document.getElementById("chkFtrLine");
+const hfTargetBadgeEl = document.getElementById("hfTargetBadge");
+const hfLineHeightEl = document.getElementById("hfLineHeightSelect");
+const hfColorPickerEl = document.getElementById("hfColorPicker");
 const kramankInputEl = document.getElementById("kramankInput");
 const dinankInputEl = document.getElementById("dinankInput");
 const chkRefRowEl = document.getElementById("chkRefRow");
@@ -135,7 +140,11 @@ function getHeaderFooter() {
     bold: chkRefBoldEl.checked,
     line: chkRefLineEl.checked,
     size: parseInt(refSizeEl.value, 10) || 14,
-    lineSpacing: lineSpacingEl.value || "1.35"
+    lineSpacing: lineSpacingEl.value || "1.35",
+    hdrLine: chkHdrLineEl ? chkHdrLineEl.checked : true,
+    ftrLine: chkFtrLineEl ? chkFtrLineEl.checked : true,
+    hdrLineHeight: hdrInputEl.dataset.lineHeight || "1.25",
+    ftrLineHeight: ftrInputEl.dataset.lineHeight || "1.25"
   };
   if (!chkTemplateEl.checked) return ["", "", "", "", "", 140, refOpts];
   return [
@@ -277,6 +286,16 @@ function applyProfileToUi(prof) {
   else if (prof.footer) ftrInputEl.innerHTML = markdownToEditorHtml(prof.footer.replace(/\s+\|\s+|\|\|/g, "\n"));
   else ftrInputEl.innerHTML = "";
 
+  const hdrLh = prof.hdrLineHeight || "1.25";
+  const ftrLh = prof.ftrLineHeight || "1.25";
+  hdrInputEl.dataset.lineHeight = hdrLh;
+  ftrInputEl.dataset.lineHeight = ftrLh;
+  hdrInputEl.style.lineHeight = hdrLh;
+  ftrInputEl.style.lineHeight = ftrLh;
+  if (hfLineHeightEl) hfLineHeightEl.value = activeHfEditor === ftrInputEl ? ftrLh : hdrLh;
+  if (chkHdrLineEl) chkHdrLineEl.checked = typeof prof.hdrLine === "boolean" ? prof.hdrLine : true;
+  if (chkFtrLineEl) chkFtrLineEl.checked = typeof prof.ftrLine === "boolean" ? prof.ftrLine : true;
+
   kramankInputEl.value = typeof prof.kramank === "string" ? prof.kramank : "क्रमांक : ____________";
   dinankInputEl.value = typeof prof.dinank === "string" ? prof.dinank : "दिनांक : ____________";
   chkRefRowEl.checked = typeof prof.refRow === "boolean" ? prof.refRow : true;
@@ -317,6 +336,10 @@ function collectProfileFromUi(name = "Default Office") {
     footerHtml: ftrInputEl.innerHTML,
     header: hdrInputEl.innerText || "",
     footer: ftrInputEl.innerText || "",
+    hdrLineHeight: hdrInputEl.dataset.lineHeight || "1.25",
+    ftrLineHeight: ftrInputEl.dataset.lineHeight || "1.25",
+    hdrLine: chkHdrLineEl ? chkHdrLineEl.checked : true,
+    ftrLine: chkFtrLineEl ? chkFtrLineEl.checked : true,
     kramank: kramankInputEl.value,
     dinank: dinankInputEl.value,
     refRow: chkRefRowEl.checked,
@@ -592,9 +615,16 @@ document.getElementById("btnDeleteProfile").addEventListener("click", async () =
     }
   });
 });
-hdrInputEl.addEventListener("focus", () => { activeHfEditor = hdrInputEl; });
-ftrInputEl.addEventListener("focus", () => { activeHfEditor = ftrInputEl; });
+function syncHfToolbarState() {
+  const isFtr = activeHfEditor === ftrInputEl;
+  if (hfTargetBadgeEl) hfTargetBadgeEl.textContent = isFtr ? "Editing: Footer" : "Editing: Header";
+  if (hfLineHeightEl) hfLineHeightEl.value = activeHfEditor.dataset.lineHeight || "1.25";
+}
+
+hdrInputEl.addEventListener("focus", () => { activeHfEditor = hdrInputEl; syncHfToolbarState(); });
+ftrInputEl.addEventListener("focus", () => { activeHfEditor = ftrInputEl; syncHfToolbarState(); });
 document.querySelectorAll(".hf-fmt-btn").forEach(b => {
+  b.addEventListener("mousedown", (e) => e.preventDefault());
   b.addEventListener("click", () => {
     activeHfEditor.focus();
     document.execCommand(b.dataset.cmd, false, null);
@@ -618,7 +648,22 @@ function applyStyleToHfSelection(prop, val) {
       sel.addRange(range);
     } catch (_) {}
     saveTemplateAndRecompute(false);
+    return;
   }
+  // Collapsed cursor: style current block/line inside activeHfEditor, or wrap all content if direct text
+  let node = range.startContainer;
+  while (node && node !== activeHfEditor && node.parentNode !== activeHfEditor) {
+    node = node.parentNode;
+  }
+  if (node && node !== activeHfEditor && node.nodeType === 1) {
+    node.style[prop] = val;
+  } else if (activeHfEditor.textContent.trim()) {
+    const sp = document.createElement("span");
+    sp.style[prop] = val;
+    while (activeHfEditor.firstChild) sp.appendChild(activeHfEditor.firstChild);
+    activeHfEditor.appendChild(sp);
+  }
+  saveTemplateAndRecompute(false);
 }
 
 document.getElementById("hfFontSelect").addEventListener("change", (e) => {
@@ -629,6 +674,22 @@ document.getElementById("hfSizeSelect").addEventListener("change", (e) => {
   if (e.target.value) applyStyleToHfSelection("fontSize", e.target.value);
   e.target.value = "";
 });
+if (hfLineHeightEl) {
+  hfLineHeightEl.addEventListener("change", (e) => {
+    const lh = e.target.value || "1.25";
+    activeHfEditor.dataset.lineHeight = lh;
+    activeHfEditor.style.lineHeight = lh;
+    saveTemplateAndRecompute(false);
+  });
+}
+if (hfColorPickerEl) {
+  hfColorPickerEl.addEventListener("input", (e) => {
+    activeHfEditor.focus();
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand("foreColor", false, e.target.value);
+    saveTemplateAndRecompute(false);
+  });
+}
 
 // ---- Logo & Letterpad Settings ----
 logoInputEl.addEventListener("change", (e) => {
@@ -665,6 +726,8 @@ hdrInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
 ftrInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
 kramankInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
 dinankInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
+if (chkHdrLineEl) chkHdrLineEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+if (chkFtrLineEl) chkFtrLineEl.addEventListener("change", () => saveTemplateAndRecompute(false));
 chkRefRowEl.addEventListener("change", () => saveTemplateAndRecompute(false));
 chkRefBoldEl.addEventListener("change", () => saveTemplateAndRecompute(false));
 chkRefLineEl.addEventListener("change", () => saveTemplateAndRecompute(false));
@@ -1231,7 +1294,7 @@ document.getElementById("btnDownloadDoc").addEventListener("click", () => {
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
   const bodyHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, false, refOpts);
-  let { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdr, ftr, logo, logoW);
+  let { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdr, ftr, logo, logoW, refOpts);
   const m = getPageMarginsMm();
 
   const logoCidUrl = "file:///C:/uni2devlys-logo.png";

@@ -352,7 +352,11 @@ export function renderRunHtml(r, hFont, eFont, hSize, eSize) {
   return `<span style="${st}">${escHtml(r.text)}</span>`;
 }
 
-export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "", ftrHtmlIn = "", logoDataUrl = "", logoWidth = 140) {
+export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "", ftrHtmlIn = "", logoDataUrl = "", logoWidth = 140, hfOpts = {}) {
+  const hdrLineHeight = parseFloat(hfOpts.hdrLineHeight) || 1.25;
+  const ftrLineHeight = parseFloat(hfOpts.ftrLineHeight) || 1.25;
+  const hdrLineCss = hfOpts.hdrLine !== false ? "border-bottom:1.5pt solid #000000;padding-bottom:6pt;" : "";
+  const ftrLineCss = hfOpts.ftrLine !== false ? "border-top:1pt solid #64748b;padding-top:5pt;" : "";
   const flattenBlockLines = (blk) => {
     if (blk.lines) return blk.lines;
     if (blk.kind === "table" && blk.tableRows) {
@@ -375,18 +379,18 @@ export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "
           const rr = anyBold ? r : { ...r, bold: true };
           return renderRunHtml(rr, hFont, eFont, hSize, eSize);
         }).join("")).join("<br/>");
-        return `<div style="text-align:${al};margin:0;line-height:1.25;">${lineHtml}</div>`;
+        return `<div style="text-align:${al};margin:0;line-height:${hdrLineHeight};">${lineHtml}</div>`;
       }).join("");
     }
     if (logoDataUrl) {
       headerHtml =
         `<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:0 none;mso-border-alt:none;margin-bottom:8pt;"><tr>` +
-        `<td style="border:0 none;mso-border-alt:none;border-bottom:1.5pt solid #000000;padding:0 10pt 6pt 0;vertical-align:middle;width:${logoWidth + 10}px;">` +
+        `<td style="border:0 none;mso-border-alt:none;${hdrLineCss}padding:0 10pt ${hfOpts.hdrLine !== false ? "6pt" : "0"} 0;vertical-align:middle;width:${logoWidth + 10}px;">` +
         `<img src="${logoDataUrl}" width="${logoWidth}" style="display:block;max-width:${logoWidth}px;height:auto;" /></td>` +
-        `<td style="border:0 none;mso-border-alt:none;border-bottom:1.5pt solid #000000;padding:0 0 6pt 0;vertical-align:middle;text-align:center;">${hdrTextHtml}</td></tr></table>`;
+        `<td style="border:0 none;mso-border-alt:none;${hdrLineCss}padding:0 0 ${hfOpts.hdrLine !== false ? "6pt" : "0"} 0;vertical-align:middle;text-align:center;">${hdrTextHtml}</td></tr></table>`;
     } else {
       headerHtml =
-        `<div style="text-align:center;border-bottom:1.5pt solid #000000;padding-bottom:6pt;margin-bottom:8pt;">${hdrTextHtml}</div>`;
+        `<div style="text-align:center;${hdrLineCss}margin-bottom:8pt;">${hdrTextHtml}</div>`;
     }
   }
   let footerHtml = "";
@@ -397,17 +401,17 @@ export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "
     const ftrTextHtml = ftrBlocks.map(b => {
       const al = b.align || "center";
       const lineHtml = flattenBlockLines(b).map(l => l.map(r => renderRunHtml(r, hFont, eFont, Math.max(10, hSize - 2), Math.max(9, eSize - 2))).join("")).join("<br/>");
-      return `<div style="text-align:${al};margin:0;line-height:1.25;">${lineHtml}</div>`;
+      return `<div style="text-align:${al};margin:0;line-height:${ftrLineHeight};">${lineHtml}</div>`;
     }).join("");
     footerHtml =
-      `<div class="print-footer" style="text-align:center;border-top:1pt solid #64748b;padding-top:5pt;margin-top:14pt;color:#334155;">${ftrTextHtml}</div>`;
+      `<div class="print-footer" style="text-align:center;${ftrLineCss}margin-top:14pt;color:#334155;">${ftrTextHtml}</div>`;
   }
   return { headerHtml, footerHtml };
 }
 
 export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "", ftrText = "", kramankText = "", dinankText = "", logoDataUrl = "", logoWidth = 140, includeHeaderFooter = true, refOpts = {}) {
   const parts = [];
-  const { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrText, ftrText, logoDataUrl, logoWidth);
+  const { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrText, ftrText, logoDataUrl, logoWidth, refOpts);
   if (includeHeaderFooter && headerHtml) {
     parts.push(headerHtml);
   }

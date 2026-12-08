@@ -47,7 +47,7 @@ function makeTextRuns(runs, hFont, eFont, hSize, eSize, forceBold = false) {
 function mapAlignment(align) {
   if (align === "center") return AlignmentType.CENTER;
   if (align === "justify") return AlignmentType.JUSTIFIED;
-  if (align === "right") return AlignmentType.CENTER;
+  if (align === "right") return AlignmentType.RIGHT;
   return AlignmentType.LEFT;
 }
 
@@ -263,6 +263,9 @@ export async function generateDocxBlob({
     return [];
   };
   const headerChildren = [];
+  const hdrLineEnabled = refOpts.hdrLine !== false;
+  const hdrLineVal = Math.round((parseFloat(refOpts.hdrLineHeight) || 1.25) * 240);
+  const hdrBtm = hdrLineEnabled ? { style: BorderStyle.SINGLE, size: 12, color: "000000" } : NONE_EDGE;
   const hdrTmp = new DOMParser().parseFromString(hdrHtml || "", "text/html");
   const hasHdrText = ((hdrTmp.body && hdrTmp.body.textContent) || "").trim().length > 0;
   if (hasHdrText || logoDataUrl) {
@@ -278,7 +281,7 @@ export async function generateDocxBlob({
         });
         hdrParagraphs.push(new Paragraph({
           alignment: mapAlignment(b.align || "center"),
-          spacing: { after: 40 },
+          spacing: { line: hdrLineVal, after: 40 },
           children: runs
         }));
       });
@@ -290,7 +293,6 @@ export async function generateDocxBlob({
         transformation: { width: dims.width, height: dims.height },
         type: "png"
       });
-      const btm = { style: BorderStyle.SINGLE, size: 12, color: "000000" };
       const logoColDxa = Math.min(
         Math.round(contentWidthDxa * 0.45),
         Math.max(1400, Math.round((dims.width + 14) * 15))
@@ -301,20 +303,20 @@ export async function generateDocxBlob({
           width: { size: contentWidthDxa, type: WidthType.DXA },
           layout: TableLayoutType.FIXED,
           columnWidths: [logoColDxa, textColDxa],
-          borders: { ...NO_TABLE_BORDERS, bottom: btm },
+          borders: { ...NO_TABLE_BORDERS, bottom: hdrBtm },
           rows: [
             new TableRow({
               children: [
                 new TableCell({
-                  borders: { ...NO_BORDER, bottom: btm },
-                  margins: { top: 0, bottom: 80, left: 0, right: 120 },
+                  borders: { ...NO_BORDER, bottom: hdrBtm },
+                  margins: { top: 0, bottom: hdrLineEnabled ? 80 : 0, left: 0, right: 120 },
                   verticalAlign: VerticalAlign.CENTER,
                   width: { size: logoColDxa, type: WidthType.DXA },
                   children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [imgRun] })]
                 }),
                 new TableCell({
-                  borders: { ...NO_BORDER, bottom: btm },
-                  margins: { top: 0, bottom: 80, left: 0, right: 0 },
+                  borders: { ...NO_BORDER, bottom: hdrBtm },
+                  margins: { top: 0, bottom: hdrLineEnabled ? 80 : 0, left: 0, right: 0 },
                   verticalAlign: VerticalAlign.CENTER,
                   width: { size: textColDxa, type: WidthType.DXA },
                   children: hdrParagraphs.length ? hdrParagraphs : [new Paragraph({ children: [] })]
@@ -328,19 +330,18 @@ export async function generateDocxBlob({
       const last = hdrParagraphs[hdrParagraphs.length - 1];
       if (last) {
         headerChildren.push(...hdrParagraphs.slice(0, -1));
-        const btm = { style: BorderStyle.SINGLE, size: 12, color: "000000" };
         headerChildren.push(
           new Table({
             width: { size: contentWidthDxa, type: WidthType.DXA },
             layout: TableLayoutType.FIXED,
             columnWidths: [contentWidthDxa],
-            borders: { ...NO_TABLE_BORDERS, bottom: btm },
+            borders: { ...NO_TABLE_BORDERS, bottom: hdrBtm },
             rows: [
               new TableRow({
                 children: [
                   new TableCell({
-                    borders: { ...NO_BORDER, bottom: btm },
-                    margins: { top: 0, bottom: 80, left: 0, right: 0 },
+                    borders: { ...NO_BORDER, bottom: hdrBtm },
+                    margins: { top: 0, bottom: hdrLineEnabled ? 80 : 0, left: 0, right: 0 },
                     width: { size: contentWidthDxa, type: WidthType.DXA },
                     children: [last]
                   })
@@ -355,6 +356,8 @@ export async function generateDocxBlob({
 
   // Native Word Footer
   const footerChildren = [];
+  const ftrLineEnabled = refOpts.ftrLine !== false;
+  const ftrLineVal = Math.round((parseFloat(refOpts.ftrLineHeight) || 1.25) * 240);
   const ftrTmp = new DOMParser().parseFromString(ftrHtml || "", "text/html");
   const hasFtrText = ((ftrTmp.body && ftrTmp.body.textContent) || "").trim().length > 0;
   if (hasFtrText) {
@@ -367,8 +370,8 @@ export async function generateDocxBlob({
       });
       footerChildren.push(new Paragraph({
         alignment: mapAlignment(b.align || "center"),
-        border: bIdx === 0 ? { top: { style: BorderStyle.SINGLE, size: 6, color: "64748b" } } : undefined,
-        spacing: { before: bIdx === 0 ? 80 : 0, after: 40 },
+        border: bIdx === 0 && ftrLineEnabled ? { top: { style: BorderStyle.SINGLE, size: 6, color: "64748b" } } : undefined,
+        spacing: { line: ftrLineVal, before: bIdx === 0 ? 80 : 0, after: 40 },
         children: runs
       }));
     });
