@@ -6,7 +6,7 @@ describe("AI Letter Writer", () => {
     const req = buildAiRequest({
       provider: "gemini",
       apiKey: "AIzaTestKey123",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.8-flash",
       docType: "reply_reference",
       prompt: "Draft a clarification notice based on this screenshot",
       referenceImage: {

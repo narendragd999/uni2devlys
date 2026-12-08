@@ -178,7 +178,7 @@ export async function getAiSettings() {
   const db = await getDb();
   return (await db.get("meta", "ai_settings")) || {
     provider: "gemini",
-    model: "gemini-2.5-flash",
+    model: "gemini-3.8-flash",
     apiKey: "",
     customBaseUrl: "",
     rememberKey: true
