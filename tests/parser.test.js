@@ -24,14 +24,14 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(html).toContain("font-weight:bold;");
   });
 
-  it("suggests short English filenames from Subject / दिनांक or Hindi document keywords", () => {
+  it("suggests standardized short English filenames ({Title}_{YYYY-MM-DD}.ext)", () => {
     const name = suggestFilename("विषय: वार्षिक समीक्षा बैठक।\nदिनांक: 05.12.2026", ".docx");
-    expect(name).toMatch(/^[A-Za-z0-9_]+_05-12-2026\.docx$/);
+    expect(name).toMatch(/^[A-Za-z0-9_]+_2026-12-05\.docx$/);
     expect(name.length).toBeLessThanOrEqual(45);
     const devName = suggestFilename("dk;kZy; vkns'k\nfnukad: 05.12.2026", ".doc");
-    expect(devName).toBe("Office_Order_05-12-2026.doc");
+    expect(devName).toBe("Office_Order_2026-12-05.doc");
     const tplName = suggestFilename("कार्यालय ज्ञापन\nविषय: {{विषय}} के संबंध में।\nदिनांक: 08.12.2026", ".docx");
-    expect(tplName).toBe("Office_Memo_08-12-2026.docx");
+    expect(tplName).toBe("Office_Memo_2026-12-08.docx");
   });
 
   it("handles pasted HTML tables inside Letterpad header/footer without crashing", () => {

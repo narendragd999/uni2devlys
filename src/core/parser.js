@@ -684,7 +684,8 @@ function toShortEnglishSlug(raw) {
   const words = cleaned.split(/\s+/).filter(Boolean).map(w => {
     const roman = /[\u0900-\u097F]/.test(w) ? transliterateDevanagariWord(w) : w.replace(/[^A-Za-z0-9]/g, "");
     if (!roman) return "";
-    return roman.charAt(0).toUpperCase() + roman.slice(1);
+    if (/^[A-Z0-9]{2,4}$/.test(roman)) return roman;
+    return roman.charAt(0).toUpperCase() + roman.slice(1).toLowerCase();
   }).filter(w => w.length > 0);
 
   if (!words.length) return "";
@@ -692,17 +693,28 @@ function toShortEnglishSlug(raw) {
   let len = 0;
   for (const w of words) {
     if (picked.length >= 3) break;
-    if (picked.length > 0 && len + 1 + w.length > 26) break;
+    if (picked.length > 0 && len + 1 + w.length > 24) break;
     picked.push(w);
     len += (picked.length > 1 ? 1 : 0) + w.length;
   }
-  return picked.join("_").slice(0, 26).replace(/_+$/g, "");
+  return picked.join("_").slice(0, 24).replace(/_+$/g, "");
+}
+
+function getStandardDateTag(text) {
+  const dm = /(?:दिनांक|Date|fnukad)\s*[:：\-]*\s*(\d{2})[./-](\d{2})[./-](\d{4})/i.exec(text);
+  if (dm) return `${dm[3]}-${dm[2]}-${dm[1]}`;
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export function suggestFilename(rawText, ext = ".doc") {
   const text = (rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const dateTag = getStandardDateTag(text);
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return `DevLys_Doc${ext}`;
+  if (!lines.length) return `Uni2DevLys_Doc_${dateTag}${ext}`;
 
   const normalizedLines = lines.slice(0, 12).map(ln => {
     let clean = ln.replace(/[*_`#|]+/g, " ").trim();
@@ -738,10 +750,6 @@ export function suggestFilename(rawText, ext = ".doc") {
     }
   }
 
-  if (!slug) slug = "Hindi_Doc";
-
-  const now = new Date();
-  const dm = /(?:दिनांक|Date|fnukad)\s*[:：\-]*\s*(\d{2}[./-]\d{2}[./-]\d{4})/i.exec(text);
-  const dateTag = dm ? dm[1].replace(/[/.]/g, "-") : now.toISOString().slice(0, 10);
+  if (!slug) slug = "Uni2DevLys_Doc";
   return `${slug}_${dateTag}${ext}`;
 }
