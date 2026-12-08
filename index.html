@@ -204,59 +204,15 @@
         <img id="logoPreview" style="display:none;max-height:42px;border:1px solid #cbd5e1;border-radius:4px;padding:2px;" />
       </div>
 
-      <div class="fmt-bar" style="border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;">
-        <span id="hfTargetBadge" style="font-size:11px;color:#1e40af;background:#dbeafe;padding:2px 6px;border-radius:4px;font-weight:700;">Editing: Header</span>
-        <button type="button" class="hf-fmt-btn" data-cmd="undo" title="Undo">↶</button>
-        <button type="button" class="hf-fmt-btn" data-cmd="redo" title="Redo">↷</button>
-        <select id="hfFontSelect" title="Font Family" style="font-size:12px;padding:2px 4px;">
-          <option value="">Font...</option>
-          <option value="DevLys 010">DevLys 010</option>
-          <option value="Kruti Dev 010">Kruti Dev 010</option>
-          <option value="Times New Roman">Times New Roman</option>
-          <option value="Calibri">Calibri</option>
-          <option value="Arial">Arial</option>
-        </select>
-        <select id="hfSizeSelect" title="Font Size" style="font-size:12px;padding:2px 4px;">
-          <option value="">Size...</option>
-          <option value="8pt">8 pt</option>
-          <option value="9pt">9 pt</option>
-          <option value="10pt">10 pt</option>
-          <option value="11pt">11 pt</option>
-          <option value="12pt">12 pt</option>
-          <option value="14pt">14 pt</option>
-          <option value="16pt">16 pt</option>
-          <option value="18pt">18 pt</option>
-          <option value="20pt">20 pt</option>
-          <option value="22pt">22 pt</option>
-          <option value="24pt">24 pt</option>
-        </select>
-        <select id="hfLineHeightSelect" title="Line Height for active Header/Footer" style="font-size:12px;padding:2px 4px;">
-          <option value="1.0">LH: 1.0</option>
-          <option value="1.15">LH: 1.15</option>
-          <option value="1.25" selected>LH: 1.25</option>
-          <option value="1.35">LH: 1.35</option>
-          <option value="1.5">LH: 1.5</option>
-          <option value="1.8">LH: 1.8</option>
-          <option value="2.0">LH: 2.0</option>
-        </select>
-        <button type="button" class="hf-fmt-btn" data-cmd="bold" title="Bold"><b>B</b></button>
-        <button type="button" class="hf-fmt-btn" data-cmd="italic" title="Italic"><i>I</i></button>
-        <button type="button" class="hf-fmt-btn" data-cmd="underline" title="Underline"><u>U</u></button>
-        <input type="color" id="hfColorPicker" value="#000000" title="Text Color" style="width:24px;height:22px;padding:0;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;" />
-        <button type="button" class="hf-fmt-btn" data-cmd="removeFormat" title="Clear Formatting">Tx</button>
-        <button type="button" class="hf-fmt-btn" data-cmd="justifyLeft" title="Align Left">⫦</button>
-        <button type="button" class="hf-fmt-btn" data-cmd="justifyCenter" title="Align Center">⫩</button>
-        <button type="button" class="hf-fmt-btn" data-cmd="justifyRight" title="Align Right">⫧</button>
-        <button type="button" class="hf-fmt-btn" data-cmd="justifyFull" title="Justify">☰</button>
-      </div>
-
       <div style="font-size:13px;font-weight:600;">
         Letterpad Header (Department / Office Name):
-        <div id="hdrInput" contenteditable="true" class="wysiwyg-editor" data-placeholder="राजस्थान सरकार&#10;कार्यालय: सूचना प्रौद्योगिकी एवं संचार विभाग, जिला सलूम्बर" style="min-height:68px;max-height:110px;border:1px solid #cbd5e1;border-radius:6px;padding:8px;margin-top:4px;font-size:12pt;font-weight:normal;"></div>
+        <div id="hdrFmtBar" class="fmt-bar hf-toolbar" data-target="hdrInput" style="border:1px solid #cbd5e1;border-radius:6px 6px 0 0;padding:4px 8px;margin-top:4px;border-bottom:none;"></div>
+        <div id="hdrInput" contenteditable="true" class="wysiwyg-editor" data-placeholder="राजस्थान सरकार&#10;कार्यालय: सूचना प्रौद्योगिकी एवं संचार विभाग, जिला सलूम्बर" style="min-height:68px;max-height:130px;border:1px solid #cbd5e1;border-radius:0 0 6px 6px;padding:8px;font-size:12pt;font-weight:normal;"></div>
       </div>
       <div style="font-size:13px;font-weight:600;">
         Letterpad Footer (Address / Email / Contact):
-        <div id="ftrInput" contenteditable="true" class="wysiwyg-editor" data-placeholder="ई-मेल: dlo.doit@rajasthan.gov.in | जिला सलूम्बर (राजस्थान)" style="min-height:48px;max-height:85px;border:1px solid #cbd5e1;border-radius:6px;padding:8px;margin-top:4px;font-size:10pt;font-weight:normal;"></div>
+        <div id="ftrFmtBar" class="fmt-bar hf-toolbar" data-target="ftrInput" style="border:1px solid #cbd5e1;border-radius:6px 6px 0 0;padding:4px 8px;margin-top:4px;border-bottom:none;"></div>
+        <div id="ftrInput" contenteditable="true" class="wysiwyg-editor" data-placeholder="ई-मेल: dlo.doit@rajasthan.gov.in | जिला सलूम्बर (राजस्थान)" style="min-height:58px;max-height:120px;border:1px solid #cbd5e1;border-radius:0 0 6px 6px;padding:8px;font-size:10pt;font-weight:normal;"></div>
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">

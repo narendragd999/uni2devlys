@@ -47,9 +47,6 @@ const hdrInputEl = document.getElementById("hdrInput");
 const ftrInputEl = document.getElementById("ftrInput");
 const chkHdrLineEl = document.getElementById("chkHdrLine");
 const chkFtrLineEl = document.getElementById("chkFtrLine");
-const hfTargetBadgeEl = document.getElementById("hfTargetBadge");
-const hfLineHeightEl = document.getElementById("hfLineHeightSelect");
-const hfColorPickerEl = document.getElementById("hfColorPicker");
 const kramankInputEl = document.getElementById("kramankInput");
 const dinankInputEl = document.getElementById("dinankInput");
 const chkRefRowEl = document.getElementById("chkRefRow");
@@ -293,7 +290,10 @@ function applyProfileToUi(prof) {
   ftrInputEl.dataset.lineHeight = ftrLh;
   hdrInputEl.style.lineHeight = hdrLh;
   ftrInputEl.style.lineHeight = ftrLh;
-  if (hfLineHeightEl) hfLineHeightEl.value = activeHfEditor === ftrInputEl ? ftrLh : hdrLh;
+  const hdrLhSel = document.querySelector('#hdrFmtBar select[data-role="lh"]');
+  const ftrLhSel = document.querySelector('#ftrFmtBar select[data-role="lh"]');
+  if (hdrLhSel) hdrLhSel.value = hdrLh;
+  if (ftrLhSel) ftrLhSel.value = ftrLh;
   if (chkHdrLineEl) chkHdrLineEl.checked = typeof prof.hdrLine === "boolean" ? prof.hdrLine : true;
   if (chkFtrLineEl) chkFtrLineEl.checked = typeof prof.ftrLine === "boolean" ? prof.ftrLine : true;
 
@@ -616,25 +616,8 @@ document.getElementById("btnDeleteProfile").addEventListener("click", async () =
     }
   });
 });
-function syncHfToolbarState() {
-  const isFtr = activeHfEditor === ftrInputEl;
-  if (hfTargetBadgeEl) hfTargetBadgeEl.textContent = isFtr ? "Editing: Footer" : "Editing: Header";
-  if (hfLineHeightEl) hfLineHeightEl.value = activeHfEditor.dataset.lineHeight || "1.25";
-}
-
-hdrInputEl.addEventListener("focus", () => { activeHfEditor = hdrInputEl; syncHfToolbarState(); });
-ftrInputEl.addEventListener("focus", () => { activeHfEditor = ftrInputEl; syncHfToolbarState(); });
-document.querySelectorAll(".hf-fmt-btn").forEach(b => {
-  b.addEventListener("mousedown", (e) => e.preventDefault());
-  b.addEventListener("click", () => {
-    activeHfEditor.focus();
-    document.execCommand(b.dataset.cmd, false, null);
-    saveTemplateAndRecompute(false);
-  });
-});
-
-function applyStyleToHfSelection(prop, val) {
-  activeHfEditor.focus();
+function applyStyleToHfSelection(targetEl, prop, val) {
+  targetEl.focus();
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return;
   const range = sel.getRangeAt(0);
@@ -651,46 +634,82 @@ function applyStyleToHfSelection(prop, val) {
     saveTemplateAndRecompute(false);
     return;
   }
-  // Collapsed cursor: style current block/line inside activeHfEditor, or wrap all content if direct text
   let node = range.startContainer;
-  while (node && node !== activeHfEditor && node.parentNode !== activeHfEditor) {
+  while (node && node !== targetEl && node.parentNode !== targetEl) {
     node = node.parentNode;
   }
-  if (node && node !== activeHfEditor && node.nodeType === 1) {
+  if (node && node !== targetEl && node.nodeType === 1) {
     node.style[prop] = val;
-  } else if (activeHfEditor.textContent.trim()) {
+  } else if (targetEl.textContent.trim()) {
     const sp = document.createElement("span");
     sp.style[prop] = val;
-    while (activeHfEditor.firstChild) sp.appendChild(activeHfEditor.firstChild);
-    activeHfEditor.appendChild(sp);
+    while (targetEl.firstChild) sp.appendChild(targetEl.firstChild);
+    targetEl.appendChild(sp);
   }
   saveTemplateAndRecompute(false);
 }
 
-document.getElementById("hfFontSelect").addEventListener("change", (e) => {
-  if (e.target.value) applyStyleToHfSelection("fontFamily", `'${e.target.value}'`);
-  e.target.value = "";
-});
-document.getElementById("hfSizeSelect").addEventListener("change", (e) => {
-  if (e.target.value) applyStyleToHfSelection("fontSize", e.target.value);
-  e.target.value = "";
-});
-if (hfLineHeightEl) {
-  hfLineHeightEl.addEventListener("change", (e) => {
+function setupHfToolbar(barEl, targetEl) {
+  if (!barEl || !targetEl) return;
+  const sizeOpts = ["8pt", "9pt", "10pt", "11pt", "12pt", "14pt", "16pt", "18pt", "20pt", "22pt", "24pt"]
+    .map(s => `<option value="${s}">${s.replace("pt", " pt")}</option>`).join("");
+  const lhOpts = ["1.0", "1.15", "1.25", "1.35", "1.5", "1.8", "2.0"]
+    .map(l => `<option value="${l}"${l === "1.25" ? " selected" : ""}>LH: ${l}</option>`).join("");
+  barEl.innerHTML =
+    `<button type="button" class="hf-fmt-btn" data-cmd="undo" title="Undo">↶</button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="redo" title="Redo">↷</button>` +
+    `<select data-role="font" title="Font Family" style="font-size:12px;padding:2px 4px;">` +
+      `<option value="">Font...</option>` +
+      `<option value="DevLys 010">DevLys 010</option>` +
+      `<option value="Kruti Dev 010">Kruti Dev 010</option>` +
+      `<option value="Times New Roman">Times New Roman</option>` +
+      `<option value="Calibri">Calibri</option>` +
+      `<option value="Arial">Arial</option>` +
+    `</select>` +
+    `<select data-role="size" title="Font Size" style="font-size:12px;padding:2px 4px;"><option value="">Size...</option>${sizeOpts}</select>` +
+    `<select data-role="lh" title="Line Height" style="font-size:12px;padding:2px 4px;">${lhOpts}</select>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="bold" title="Bold"><b>B</b></button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="italic" title="Italic"><i>I</i></button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="underline" title="Underline"><u>U</u></button>` +
+    `<input type="color" data-role="color" value="#000000" title="Text Color" style="width:24px;height:22px;padding:0;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;" />` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="removeFormat" title="Clear Formatting">Tx</button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="justifyLeft" title="Align Left">⫦</button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="justifyCenter" title="Align Center">⫩</button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="justifyRight" title="Align Right">⫧</button>` +
+    `<button type="button" class="hf-fmt-btn" data-cmd="justifyFull" title="Justify">☰</button>`;
+
+  barEl.querySelectorAll(".hf-fmt-btn").forEach(b => {
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.addEventListener("click", () => {
+      targetEl.focus();
+      document.execCommand(b.dataset.cmd, false, null);
+      saveTemplateAndRecompute(false);
+    });
+  });
+  barEl.querySelector('select[data-role="font"]').addEventListener("change", (e) => {
+    if (e.target.value) applyStyleToHfSelection(targetEl, "fontFamily", `'${e.target.value}'`);
+    e.target.value = "";
+  });
+  barEl.querySelector('select[data-role="size"]').addEventListener("change", (e) => {
+    if (e.target.value) applyStyleToHfSelection(targetEl, "fontSize", e.target.value);
+    e.target.value = "";
+  });
+  barEl.querySelector('select[data-role="lh"]').addEventListener("change", (e) => {
     const lh = e.target.value || "1.25";
-    activeHfEditor.dataset.lineHeight = lh;
-    activeHfEditor.style.lineHeight = lh;
+    targetEl.dataset.lineHeight = lh;
+    targetEl.style.lineHeight = lh;
     saveTemplateAndRecompute(false);
   });
-}
-if (hfColorPickerEl) {
-  hfColorPickerEl.addEventListener("input", (e) => {
-    activeHfEditor.focus();
+  barEl.querySelector('input[data-role="color"]').addEventListener("input", (e) => {
+    targetEl.focus();
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, e.target.value);
     saveTemplateAndRecompute(false);
   });
 }
+
+setupHfToolbar(document.getElementById("hdrFmtBar"), hdrInputEl);
+setupHfToolbar(document.getElementById("ftrFmtBar"), ftrInputEl);
 
 // ---- Logo & Letterpad Settings ----
 logoInputEl.addEventListener("change", (e) => {
