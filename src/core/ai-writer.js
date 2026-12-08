@@ -66,13 +66,13 @@ export function buildUserInstruction({ docType, prompt, currentText, referenceTe
     parts.push(`User instruction:\n${prompt.trim()}`);
   }
   if (referenceText && referenceText.trim()) {
-    const trimmedRef = referenceText.trim().slice(0, 12000);
+    const trimmedRef = referenceText.trim().slice(0, 40000);
     parts.push(`Reference document content:\n---\n${trimmedRef}\n---`);
   }
   if ((docType === "polish" || docType === "translate_hi") && currentText && currentText.trim()) {
-    parts.push(`Current editor text to process:\n---\n${currentText.trim().slice(0, 12000)}\n---`);
+    parts.push(`Current editor text to process:\n---\n${currentText.trim().slice(0, 40000)}\n---`);
   } else if (!parts.length && currentText && currentText.trim()) {
-    parts.push(`Draft based on this context:\n${currentText.trim().slice(0, 6000)}`);
+    parts.push(`Draft based on this context:\n${currentText.trim().slice(0, 20000)}`);
   }
   if (!parts.length) {
     parts.push("Draft a standard formal Hindi official letter.");
@@ -116,7 +116,7 @@ export function buildAiRequest({
       body: {
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts }],
-        generationConfig: { temperature: 0.35, maxOutputTokens: 2048 }
+        generationConfig: { temperature: 0.35, maxOutputTokens: 8192 }
       }
     };
   }
@@ -156,7 +156,7 @@ export function buildAiRequest({
         { role: "user", content: userContent }
       ],
       temperature: 0.35,
-      max_tokens: 2048
+      max_tokens: 8192
     }
   };
 }

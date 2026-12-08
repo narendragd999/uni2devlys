@@ -628,8 +628,8 @@ main.focus-preview ~ .ad-slot {
 }
 
 #aiModal .modal-card {
-  width: min(860px, 95vw);
-  max-height: 94vh;
+  width: min(1060px, 96vw);
+  max-height: 95vh;
   padding: 20px 24px;
 }
 
