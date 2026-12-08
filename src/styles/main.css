@@ -620,6 +620,13 @@ main.focus-preview ~ .ad-slot {
   gap: 12px;
 }
 
+#tplModal .modal-card {
+  width: min(1020px, 96vw);
+  max-height: 94vh;
+  padding: 20px 24px;
+  gap: 14px;
+}
+
 .override-row {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
