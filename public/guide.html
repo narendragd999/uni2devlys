@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guide &amp; FAQ — Uni2DevLys (Unicode Hindi to DevLys 010 &amp; Times New Roman)</title>
+  <meta name="description" content="Step-by-step guide and FAQ for converting Unicode Hindi (Mangal) to DevLys 010 / Kruti Dev 010 with Times New Roman English, importing tables from PDF/Lens, and exporting .docx for MS Word." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://uni2devlys.narendradangi999.workers.dev/guide.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Guide &amp; FAQ — Uni2DevLys" />
+  <meta property="og:description" content="Complete guide for Unicode Hindi to DevLys 010 conversion, smart table recovery, letterpad profiles, and MS Word .docx export." />
+  <meta property="og:url" content="https://uni2devlys.narendradangi999.workers.dev/guide.html" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How do I convert Unicode Hindi to DevLys 010 for MS Word?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Paste Unicode Hindi text into the Uni2DevLys editor, verify the A4 Live Preview, and click Copy for Word or .docx to export a native Microsoft Word document with DevLys 010 for Hindi and Times New Roman for English."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Are my documents uploaded to a server?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Uni2DevLys is 100% local-first—all conversion, table formatting, and auto-saving in IndexedDB happen inside your browser."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why do I see English letters if DevLys 010 is not installed?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "DevLys 010 is a legacy ASCII-mapped Hindi font. Install DevLys 010 on your Windows or Mac system so both the live preview and Microsoft Word render Hindi glyphs properly."
+        }
+      }
+    ]
+  }
+  </script>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 24px 18px; line-height: 1.65; color: #0f172a; background: #f8fafc; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 24px; }
+    h1 { margin-top: 0; font-size: 22px; }
+    h2 { font-size: 16.5px; margin-top: 22px; color: #1e40af; }
+    code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; font-size: 13px; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <p><a href="/">← Back to Uni2DevLys Converter</a></p>
+    <h1>Uni2DevLys — Complete Guide &amp; FAQ</h1>
+    <p><strong>Uni2DevLys</strong> is a free, offline-capable, local-first web editor designed for Indian government offices, typists, and clerks who prepare official letters in mixed <strong>Unicode Hindi</strong> and <strong>English</strong> and need ready-to-print <strong>DevLys 010 / Kruti Dev 010</strong> + <strong>Times New Roman</strong> formatting for Microsoft Word.</p>
+
+    <h2>1. Why Use Uni2DevLys Instead of Plain Text Converters?</h2>
+    <ul>
+      <li><strong>Preserves English Fonts:</strong> Automatically keeps English words, URLs, numbers, and reference IDs in <em>Times New Roman</em> (or Calibri/Arial) while converting only Hindi Devanagari runs to <em>DevLys 010</em> or <em>Kruti Dev 010</em>.</li>
+      <li><strong>Keeps MS Word Formatting:</strong> Preserves bold, italic, underline, colors, tables, numbered/bulleted lists, alignment, and custom A4 page margins.</li>
+      <li><strong>Native .docx &amp; .doc Export:</strong> Download a clean <code>.docx</code> file with embedded office Letterpad logo, fixed page header, and fixed bottom page footer—or click <strong>Copy for Word</strong> and press <code>Ctrl+V</code>.</li>
+      <li><strong>100% Private &amp; Offline:</strong> Everything runs locally in your browser; no document is ever uploaded to any server.</li>
+    </ul>
+
+    <h2>2. Typing Modes (Auto | DevLys | English)</h2>
+    <ul>
+      <li><strong>Auto:</strong> Write or paste Unicode Hindi and English together. When continuing after an existing Hindi word, Auto keeps typing in your Hindi font; after an English word, it continues in your English font.</li>
+      <li><strong>DevLys (<code>Ctrl+D</code>):</strong> Cycles through Auto → DevLys → English, allowing direct Kruti Dev / DevLys keyboard typing.</li>
+      <li><strong>English (<code>Ctrl+Shift+E</code>):</strong> Toggle English typing directly.</li>
+    </ul>
+
+    <h2>3. Working with Scanned or Signed PDFs</h2>
+    <p>Uni2DevLys can import <code>.docx</code>, selectable <code>.pdf</code>, <code>.txt</code>, <code>.md</code>, and <code>.html</code> files completely offline. If a PDF is a scanned or flattened image-only signed PDF:</p>
+    <ol>
+      <li>Open the PDF in <strong>Google Chrome</strong>.</li>
+      <li>Right-click the page and select <strong>Search with Google Lens</strong>.</li>
+      <li>Drag over the text and click <strong>Copy text</strong>, then paste into Uni2DevLys.</li>
+      <li>For pasted table lines, select the lines and click <strong>⊞→Table</strong> to rebuild a formatted table in one click.</li>
+    </ol>
+
+    <h2>4. Office Letterpad, Custom Templates &amp; Backups</h2>
+    <p>Configure your office Logo, Header, Footer, Ref No. (<code>क्रमांक</code> with <code>+1</code> auto-increment), Date (<code>दिनांक</code>), and Custom Word Overrides in <strong>⚙ Letterpad Settings</strong>. Save reusable letter templates under <strong>+ Letter Template...</strong> and transfer everything to another computer anytime using <strong>More → Export All Data (Backup)</strong>.</p>
+  </div>
+</body>
+</html>

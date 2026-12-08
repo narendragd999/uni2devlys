@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uni2DevLys — Unicode Hindi to DevLys 010 &amp; Kruti Dev Converter (MS Word / .docx)</title>
+  <meta name="description" content="Free local-first Unicode Hindi (Mangal) to DevLys 010 &amp; Kruti Dev 010 converter with Times New Roman English preservation. Paste or import DOCX, PDF, tables, and export clean .docx or Copy for MS Word—100% offline in your browser." />
+  <meta name="keywords" content="Unicode to DevLys 010, Unicode Hindi to Kruti Dev, Mangal to DevLys converter, Hindi font converter MS Word, DevLys 010 docx export, Rajasthan government Hindi typing converter, Uni2DevLys" />
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="Uni2DevLys" />
+  <link rel="canonical" href="https://uni2devlys.narendradangi999.workers.dev/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Uni2DevLys" />
+  <meta property="og:title" content="Uni2DevLys — Unicode Hindi to DevLys 010 &amp; Kruti Dev Converter" />
+  <meta property="og:description" content="Convert Unicode Hindi (Mangal) to DevLys 010 / Kruti Dev 010 while keeping English in Times New Roman. Export native .docx, PDF, or Copy for MS Word—100% private &amp; offline." />
+  <meta property="og:url" content="https://uni2devlys.narendradangi999.workers.dev/" />
+  <meta property="og:image" content="https://uni2devlys.narendradangi999.workers.dev/icons/icon.svg" />
+  <meta property="og:locale" content="en_IN" />
+
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Uni2DevLys — Unicode Hindi to DevLys 010 &amp; Kruti Dev Converter" />
+  <meta name="twitter:description" content="Convert Unicode Hindi to DevLys 010 &amp; Times New Roman for MS Word. Supports tables, DOCX/PDF import, and native .docx export—100% offline." />
+  <meta name="twitter:image" content="https://uni2devlys.narendradangi999.workers.dev/icons/icon.svg" />
+
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="/icons/icon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Uni2DevLys",
+    "url": "https://uni2devlys.narendradangi999.workers.dev/",
+    "description": "Local-first Unicode Hindi (Mangal) to DevLys 010 and Kruti Dev 010 converter with Times New Roman English preservation and native MS Word (.docx) export.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript. Works offline as a PWA.",
+    "inLanguage": ["en", "hi"],
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "INR"
+    },
+    "featureList": [
+      "Unicode Hindi to DevLys 010 and Kruti Dev 010 conversion",
+      "Automatic Times New Roman formatting for English text and numbers",
+      "One-click Copy for MS Word and native .docx export",
+      "A4 Live Preview with Letterpad header/footer profiles",
+      "DOCX, PDF, TXT, Markdown, and HTML import with smart table recovery",
+      "100% local-first browser processing with IndexedDB auto-save and offline PWA support"
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <img src="/icons/icon.svg" alt="Uni2DevLys Logo" class="site-logo" />
+      <span>Uni2DevLys</span>
+      <span class="offline-badge" title="Runs 100% locally in your browser with IndexedDB &amp; PWA offline cache">Local-First</span>
+      <span id="fontWarnPill" class="font-warn-pill" style="display:none;" title="Click for details">⚠ DevLys Font</span>
+      <span class="mode-badge" id="modeBadge" style="margin-left:4px;">WYSIWYG</span>
+    </div>
+    <div class="controls">
+      <label style="display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;cursor:pointer;">
+        <input type="checkbox" id="chkTemplate" /> Letterpad
+      </label>
+      <button id="btnOpenTpl" type="button" title="Letterpad Settings &amp; Profiles">⚙</button>
+
+      <button id="btnCopyWord" class="btn-green">Copy for Word</button>
+      <button id="btnDownloadDocx" class="btn-blue" title="Native .docx file (No MS Word warning)">.docx</button>
+      <button id="btnPrintPdf" type="button" title="Print / Save as PDF">🖨 PDF</button>
+
+      <div class="menu-wrap">
+        <button id="btnExportMenu" type="button" title="More Export Options">Export ▾</button>
+        <div id="exportMenu" class="menu-dropdown right">
+          <button id="btnDownloadDoc" type="button">📄 Download .doc (Legacy)</button>
+          <button id="btnCopyRaw" type="button">📋 Copy Raw DevLys</button>
+        </div>
+      </div>
+      <button id="btnHelp" type="button" title="User Guide &amp; Shortcuts">❓ Help</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <button id="btnImport" type="button" title="Import .docx, .pdf, .txt, .md, .html">📥 Import</button>
+    <input type="file" id="fileInput" accept=".docx,.pdf,.txt,.md,.html,.htm,.doc" style="display:none" />
+    <input type="file" id="batchInput" accept=".docx,.txt,.md" multiple style="display:none" />
+
+    <select id="templateSelect" title="Insert Official Letter Template">
+      <option value="">+ Letter Template...</option>
+      <option value="office_order">कार्यालय आदेश (Office Order)</option>
+      <option value="official_letter">विभागीय पत्र (Official Letter)</option>
+      <option value="circular">परिपत्र / निर्देश (Circular)</option>
+      <option value="meeting_notice">बैठक सूचना (Meeting Notice)</option>
+      <option value="memo">ज्ञापन / स्पष्टीकरण (Memo)</option>
+    </select>
+    <button id="btnFillPlaceholders" class="btn-amber" style="display:none;" title="Fill {{placeholders}} in document">Fill Fields</button>
+
+    <div class="menu-wrap">
+      <button id="btnToolsMenu" type="button">More ▾</button>
+      <div id="toolsMenu" class="menu-dropdown">
+        <button id="btnBatchConvert" type="button">🗜 Batch Convert to ZIP</button>
+        <button id="btnSample" type="button">📝 Load Dummy Sample</button>
+        <div class="menu-sep"></div>
+        <button id="btnExportAll" type="button">📤 Export All Data (Backup)</button>
+        <button id="btnImportAll" type="button">📥 Restore Backup (.json)</button>
+        <div class="menu-sep"></div>
+        <button id="btnClear" type="button" style="color:#dc2626;">🗑 Clear Document</button>
+      </div>
+    </div>
+    <input type="file" id="backupFileInput" accept=".json" style="display:none" />
+
+    <div class="spacer"></div>
+
+    <div class="menu-wrap">
+      <button id="btnFontsMenu" type="button" title="Output Fonts &amp; Spacing">🔤 DevLys 010 · 14pt ▾</button>
+      <div id="fontsMenu" class="menu-dropdown right fonts-popover">
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">
+          <button type="button" class="font-preset-btn" data-hf="DevLys 010" data-hs="14" data-ef="Times New Roman" data-es="12" style="width:auto;padding:3px 7px;font-size:11px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">Official 14/12</button>
+          <button type="button" class="font-preset-btn" data-hf="DevLys 010" data-hs="12" data-ef="Times New Roman" data-es="11" style="width:auto;padding:3px 7px;font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;">Compact 12/11</button>
+          <button type="button" class="font-preset-btn" data-hf="Kruti Dev 010" data-hs="14" data-ef="Times New Roman" data-es="12" style="width:auto;padding:3px 7px;font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;">Kruti 14/12</button>
+        </div>
+        <div class="menu-sep"></div>
+        <label>Hindi Font:
+          <select id="hindiFont">
+            <option value="DevLys 010" selected>DevLys 010</option>
+            <option value="Kruti Dev 010">Kruti Dev 010</option>
+            <option value="DevLys 020">DevLys 020</option>
+            <option value="Kruti Dev 020">Kruti Dev 020</option>
+          </select>
+        </label>
+        <label>Hindi Size (pt):
+          <input type="number" id="hindiSize" value="14" min="8" max="36" style="width:64px" />
+        </label>
+        <label>English Font:
+          <select id="engFont">
+            <option value="Times New Roman" selected>Times New Roman</option>
+            <option value="Calibri">Calibri</option>
+            <option value="Arial">Arial</option>
+            <option value="Cambria">Cambria</option>
+          </select>
+        </label>
+        <label>English Size (pt):
+          <input type="number" id="engSize" value="12" min="8" max="36" style="width:64px" />
+        </label>
+        <label>Line Spacing:
+          <select id="lineSpacingSelect">
+            <option value="1.0">1.0</option>
+            <option value="1.15">1.15</option>
+            <option value="1.35" selected>1.35</option>
+            <option value="1.5">1.5</option>
+          </select>
+        </label>
+        <label>Editor Size (px):
+          <input type="number" id="editorSizeInput" value="14" min="10" max="36" style="width:64px" />
+        </label>
+        <div class="menu-sep"></div>
+        <div style="font-size:11.5px;font-weight:700;color:#475569;">A4 Page Margins (mm):</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11.5px;">
+          <label>Top: <input type="number" id="marginTopInput" value="15" min="5" max="50" style="width:48px" /></label>
+          <label>Bottom: <input type="number" id="marginBottomInput" value="20" min="5" max="50" style="width:48px" /></label>
+          <label>Left: <input type="number" id="marginLeftInput" value="18" min="5" max="50" style="width:48px" /></label>
+          <label>Right: <input type="number" id="marginRightInput" value="18" min="5" max="50" style="width:48px" /></label>
+        </div>
+      </div>
+    </div>
+
+    <button id="btnSaveDraft" title="Save / Update Draft (Ctrl+S)">💾 Save</button>
+    <select id="draftsSelect" title="Load Saved Draft" style="max-width:160px;">
+      <option value="">Saved Drafts (0)</option>
+    </select>
+    <button id="btnRenameDraft" type="button" title="Rename active draft" style="padding:5px 7px;">✎</button>
+    <button id="btnDeleteDraft" type="button" title="Delete active draft" style="padding:5px 7px;color:#dc2626;">🗑</button>
+  </div>
+
+  <!-- Letterpad Settings Modal -->
+  <div id="tplModal" class="modal-overlay">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:16px;">Office Letterpad &amp; Profiles (Saved in IndexedDB)</strong>
+        <button id="btnCloseTpl" style="padding:4px 10px;">✕</button>
+      </div>
+
+      <!-- Profile Switcher -->
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#f1f5f9;padding:8px 10px;border-radius:6px;font-size:13px;">
+        <strong>Profile:</strong>
+        <select id="profileSelect" style="flex:1;min-width:150px;"></select>
+        <button id="btnNewProfile" type="button" style="font-size:12px;padding:4px 8px;">+ New</button>
+        <button id="btnRenameProfile" type="button" style="font-size:12px;padding:4px 8px;">Rename</button>
+        <button id="btnDeleteProfile" type="button" style="font-size:12px;padding:4px 8px;">Delete</button>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px;">
+        <strong>Header Logo (Left):</strong>
+        <input type="file" id="logoInput" accept="image/*" style="font-size:12px;" />
+        <label>Width:
+          <input type="number" id="logoWidth" value="140" min="50" max="320" style="width:65px" /> px
+        </label>
+        <button id="btnRemoveLogo" style="padding:3px 9px;font-size:12px;">Remove Logo</button>
+        <img id="logoPreview" style="display:none;max-height:42px;border:1px solid #cbd5e1;border-radius:4px;padding:2px;" />
+      </div>
+
+      <div class="fmt-bar" style="border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;">
+        <span style="font-size:11px;color:#475569;font-weight:600;">Format Header/Footer:</span>
+        <select id="hfFontSelect" style="font-size:12px;padding:2px 4px;">
+          <option value="">Font...</option>
+          <option value="DevLys 010">DevLys 010</option>
+          <option value="Kruti Dev 010">Kruti Dev 010</option>
+          <option value="Times New Roman">Times New Roman</option>
+          <option value="Calibri">Calibri</option>
+          <option value="Arial">Arial</option>
+        </select>
+        <select id="hfSizeSelect" style="font-size:12px;padding:2px 4px;">
+          <option value="">Size...</option>
+          <option value="9pt">9 pt</option>
+          <option value="10pt">10 pt</option>
+          <option value="11pt">11 pt</option>
+          <option value="12pt">12 pt</option>
+          <option value="14pt">14 pt</option>
+          <option value="16pt">16 pt</option>
+          <option value="18pt">18 pt</option>
+          <option value="20pt">20 pt</option>
+        </select>
+        <button type="button" class="hf-fmt-btn" data-cmd="bold"><b>B</b></button>
+        <button type="button" class="hf-fmt-btn" data-cmd="italic"><i>I</i></button>
+        <button type="button" class="hf-fmt-btn" data-cmd="underline"><u>U</u></button>
+        <button type="button" class="hf-fmt-btn" data-cmd="justifyLeft">⫦</button>
+        <button type="button" class="hf-fmt-btn" data-cmd="justifyCenter">⫩</button>
+        <button type="button" class="hf-fmt-btn" data-cmd="justifyRight">⫧</button>
+      </div>
+
+      <div style="font-size:13px;font-weight:600;">
+        Letterpad Header (Department / Office Name):
+        <div id="hdrInput" contenteditable="true" class="wysiwyg-editor" data-placeholder="राजस्थान सरकार&#10;कार्यालय: सूचना प्रौद्योगिकी एवं संचार विभाग, जिला सलूम्बर" style="min-height:68px;max-height:110px;border:1px solid #cbd5e1;border-radius:6px;padding:8px;margin-top:4px;font-size:12pt;font-weight:normal;"></div>
+      </div>
+      <div style="font-size:13px;font-weight:600;">
+        Letterpad Footer (Address / Email / Contact):
+        <div id="ftrInput" contenteditable="true" class="wysiwyg-editor" data-placeholder="ई-मेल: dlo.doit@rajasthan.gov.in | जिला सलूम्बर (राजस्थान)" style="min-height:48px;max-height:85px;border:1px solid #cbd5e1;border-radius:6px;padding:8px;margin-top:4px;font-size:10pt;font-weight:normal;"></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <label style="font-size:13px;font-weight:600;">
+          Ref No. (Left):
+          <div style="display:flex;gap:4px;margin-top:4px;">
+            <input type="text" id="kramankInput" value="क्रमांक : ____________" style="flex:1;padding:6px 8px;" />
+            <button id="btnIncKramank" type="button" title="Auto-increment trailing number" style="padding:4px 8px;font-size:12px;">+1</button>
+          </div>
+        </label>
+        <label style="font-size:13px;font-weight:600;">
+          Date (Right):
+          <div style="display:flex;gap:4px;margin-top:4px;">
+            <input type="text" id="dinankInput" value="दिनांक : ____________" style="flex:1;padding:6px 8px;" />
+            <button id="btnTodayDate" type="button" style="padding:4px 8px;font-size:12px;">Today</button>
+          </div>
+        </label>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;">
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkRefRow" checked /> Include क्रमांक / दिनांक Row
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkRefBold" /> Bold क्रमांक / दिनांक
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkRefLine" /> Line below क्रमांक / दिनांक
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;">
+          Ref/Date Size:
+          <input type="number" id="refSizeInput" value="14" min="9" max="24" style="width:52px;padding:2px 4px;font-size:12px;" /> pt
+        </label>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;">
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkAutoJustify" checked /> Auto-Justify Body Paragraphs
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkAutoSig" checked /> Auto-Right-Align Signature (भवदीय / Name)
+        </label>
+      </div>
+
+      <!-- Interactive Custom Word Overrides Manager -->
+      <div style="font-size:12px;font-weight:600;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span>Custom Word Overrides (Hindi Word → DevLys):</span>
+          <button id="btnAddOverride" type="button" style="font-size:11px;padding:2px 8px;">+ Add Word</button>
+        </div>
+        <div id="overridesList" style="max-height:95px;overflow-y:auto;"></div>
+        <textarea id="overridesInput" rows="2" style="display:none;"></textarea>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-top:4px;">
+        <div style="display:flex;gap:6px;">
+          <button id="btnExportTpl" type="button" style="font-size:12px;padding:5px 10px;">Export JSON</button>
+          <button id="btnImportTpl" type="button" style="font-size:12px;padding:5px 10px;">Import JSON</button>
+          <input type="file" id="tplFileInput" accept=".json" style="display:none" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="btnResetTpl">Reset</button>
+          <button id="btnSaveTpl" class="btn-blue">Save Preferences Locally</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart Placeholders Modal -->
+  <div id="placeholderModal" class="modal-overlay">
+    <div class="modal-card" style="width:min(460px,92vw);">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:15px;">Fill Template Placeholders</strong>
+        <button id="btnClosePlaceholders" style="padding:4px 10px;">✕</button>
+      </div>
+      <div id="placeholderFields" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="btnApplyPlaceholders" class="btn-blue">Apply to Document</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Guidelines Modal -->
+  <div id="helpModal" class="modal-overlay">
+    <div class="modal-card" style="width:min(720px,95vw);font-size:13px;line-height:1.5;">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+        <strong style="font-size:16px;">Uni2DevLys — User Guide &amp; Feature Guidelines</strong>
+        <button id="btnCloseHelp" style="padding:4px 10px;">✕</button>
+      </div>
+
+      <div style="display:grid;gap:10px;">
+        <div>
+          <strong style="color:#1d4ed8;">1. Typing Modes (Editor Header: Auto | DevLys | English)</strong>
+          <ul style="margin:4px 0 0 18px;padding:0;">
+            <li><b>Auto (Default):</b> Paste or type Unicode Hindi (<code>Win + Space</code>) and English together. When typing after an existing Hindi word, Auto continues in your Hindi font (<code>DevLys 010</code>/<code>Kruti Dev</code>); after an English word, it continues in <code>Times New Roman</code>.</li>
+            <li><b>DevLys (<code>Ctrl+D</code>):</b> Press <code>Ctrl+D</code> to cycle <b>Auto → DevLys → English → Auto</b>, or type directly using the DevLys / Kruti Dev keyboard layout.</li>
+            <li><b>English (<code>Ctrl+Shift+E</code>):</b> Toggle typing directly in your selected English font (Times New Roman / Calibri / Arial).</li>
+          </ul>
+        </div>
+
+        <div>
+          <strong style="color:#1d4ed8;">2. Fonts, Page Margins &amp; Full Screen</strong>
+          <ul style="margin:4px 0 0 18px;padding:0;">
+            <li><b>🔤 Fonts Menu:</b> Pick 1-click presets (<code>Official 14/12</code>, <code>Compact 12/11</code>, <code>Kruti 14/12</code>), adjust Hindi/English font &amp; size, line spacing, editor size, and <b>A4 Page Margins (Top/Bottom/Left/Right in mm)</b>.</li>
+            <li><b>⛶ Full Screen:</b> Click <code>⛶</code> on either <b>1. Editor</b> or <b>2. A4 Live Preview</b> to expand it full-width. Press <code>Esc</code> or <code>⤢ Split</code> to return.</li>
+          </ul>
+        </div>
+
+        <div>
+          <strong style="color:#1d4ed8;">3. Templates, Placeholders &amp; Drafts</strong>
+          <ul style="margin:4px 0 0 18px;padding:0;">
+            <li><b>+ Letter Template...:</b> Insert built-in government templates, or choose <i>+ Save Current as Template...</i>, <i>Rename</i>, or <i>Delete</i> your own custom templates.</li>
+            <li><b>Fill Fields:</b> Appears automatically when a template contains <code>{{placeholder}}</code> tags so you can fill all blanks at once.</li>
+            <li><b>💾 Save / ✎ / 🗑:</b> Save (<code>Ctrl+S</code>), rename, or delete drafts. Your active document is also auto-saved locally in IndexedDB.</li>
+          </ul>
+        </div>
+
+        <div>
+          <strong style="color:#1d4ed8;">4. Office Letterpad (☑ Letterpad + ⚙)</strong>
+          <ul style="margin:4px 0 0 18px;padding:0;">
+            <li>Create, rename, or delete multiple office profiles with Logo, Header, Footer, <b>+1</b> auto-incrementing <code>क्रमांक</code>, <b>Today</b> date, and <b>Custom Word Overrides</b> (<code>Hindi=DevLys</code>).</li>
+          </ul>
+        </div>
+
+        <div>
+          <strong style="color:#1d4ed8;">5. Import, Export &amp; Multi-Computer Backup</strong>
+          <ul style="margin:4px 0 0 18px;padding:0;">
+            <li><b>📥 Import:</b> Offline import for <code>.docx</code>, <code>.pdf</code> (auto-detects DevLys PDFs), <code>.txt</code>, <code>.md</code>, and <code>.html</code>. For scanned/image-only signed PDFs, open in Chrome → Right-click → <b>Search with Google Lens</b> → <b>Copy text</b> → paste here.</li>
+            <li><b>Copy for Word / .docx / 🖨 PDF:</b> Copy formatted output directly to MS Word (<code>Ctrl+V</code>), download a native <code>.docx</code> file (no Word warning), or print/save as PDF.</li>
+            <li><b>More ▾:</b> Batch convert multiple files to a <b>ZIP</b>, or use <b>Export All Data (Backup)</b> &amp; <b>Restore Backup (.json)</b> to move all profiles, custom templates, and drafts to another computer.</li>
+          </ul>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;">
+          <strong>Keyboard Shortcuts:</strong>
+          <code>Ctrl+B/I/U</code> Bold/Italic/Underline &nbsp;|&nbsp;
+          <code>Ctrl+L/E/R/J</code> Align &nbsp;|&nbsp;
+          <code>Ctrl+H</code> Find &amp; Replace &nbsp;|&nbsp;
+          <code>Ctrl+S</code> Save Draft &nbsp;|&nbsp;
+          <code>Ctrl+D</code> Cycle Auto/DevLys/English &nbsp;|&nbsp;
+          <code>Ctrl+Shift+E</code> English Mode &nbsp;|&nbsp;
+          <code>Esc</code> Exit Modal / Full Screen
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <div class="pane">
+      <div class="pane-header">
+        <span>1. Editor</span>
+        <div class="segmented" title="Typing Mode">
+          <button type="button" class="mode-btn btn-mode-active" data-mode="auto" title="Auto-detect Hindi/English">Auto</button>
+          <button type="button" class="mode-btn" data-mode="devlys" title="Type in DevLys (Ctrl+D cycles modes)">DevLys</button>
+          <button type="button" class="mode-btn" data-mode="english" title="Type in English (Ctrl+Shift+E)">English</button>
+        </div>
+        <span id="autosaveBadge" style="font-size:11px;color:#16a34a;font-weight:600;">Auto-saved</span>
+        <button id="btnFsEditor" type="button" class="pane-fs-btn" title="Full Screen Editor (Esc to exit)">⛶</button>
+      </div>
+      <div class="fmt-bar">
+        <div class="ribbon-group" title="History">
+          <button id="fmtUndo" type="button" title="Undo (Ctrl+Z)">↩</button>
+          <button id="fmtRedo" type="button" title="Redo (Ctrl+Y)">↪</button>
+        </div>
+        <div class="ribbon-group" title="Font Style">
+          <select id="selFontSelect" title="Change Font of Selected Text" style="font-size:12px;padding:3px 5px;max-width:115px;">
+            <option value="">Font...</option>
+            <option value="DevLys 010">DevLys 010</option>
+            <option value="Kruti Dev 010">Kruti Dev 010</option>
+            <option value="Times New Roman">Times New Roman</option>
+            <option value="Calibri">Calibri</option>
+            <option value="Arial">Arial</option>
+            <option value="Segoe UI">Segoe UI</option>
+          </select>
+          <select id="selSizeSelect" title="Change Size of Selected Text" style="font-size:12px;padding:3px 4px;">
+            <option value="">Size...</option>
+            <option value="10pt">10 pt</option>
+            <option value="11pt">11 pt</option>
+            <option value="12pt">12 pt</option>
+            <option value="14pt">14 pt</option>
+            <option value="16pt">16 pt</option>
+            <option value="18pt">18 pt</option>
+            <option value="20pt">20 pt</option>
+            <option value="24pt">24 pt</option>
+          </select>
+          <button id="fmtBold" type="button" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button id="fmtItalic" type="button" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button id="fmtUnderline" type="button" title="Underline (Ctrl+U)"><u>U</u></button>
+          <input type="color" id="fmtForeColor" value="#000000" title="Text Color" style="width:24px;height:24px;padding:1px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff;" />
+          <input type="color" id="fmtBackColor" value="#fef08a" title="Highlight / Background Color" style="width:24px;height:24px;padding:1px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff;" />
+          <button id="fmtClearFmt" type="button" title="Clear Formatting">Tx</button>
+        </div>
+        <div class="ribbon-group" title="Paragraph Alignment">
+          <button id="fmtAlignLeft" type="button" title="Align Left (Ctrl+L)">⫦</button>
+          <button id="fmtAlignCenter" type="button" title="Center (Ctrl+E)">⫩</button>
+          <button id="fmtAlignRight" type="button" title="Align Right (Ctrl+R)">⫧</button>
+          <button id="fmtAlignJustify" type="button" title="Justify (Ctrl+J)">☰</button>
+        </div>
+        <div class="ribbon-group" title="Lists &amp; Insert">
+          <button id="fmtOl" type="button" title="Numbered List">1.</button>
+          <button id="fmtUl" type="button" title="Bullet List">•</button>
+          <button id="fmtTable" type="button" title="Insert Table">⊞ Table</button>
+          <button id="fmtLinesToTable" type="button" title="Convert selected lines into a Table (useful for Google Lens paste)">⊞→Table</button>
+          <button id="fmtHr" type="button" title="Insert Divider Line">―</button>
+          <button id="fmtFind" type="button" title="Find &amp; Replace (Ctrl+H)">🔍</button>
+        </div>
+        <div id="tableCtxGroup" class="ribbon-group" style="display:none;" title="Table Controls">
+          <button id="tblAddRow" type="button">+Row</button>
+          <button id="tblAddCol" type="button">+Col</button>
+          <button id="tblDelRow" type="button">-Row</button>
+          <button id="tblDelCol" type="button">-Col</button>
+          <button id="tblMergeLeft" type="button" title="Merge with left cell">←Merge</button>
+          <button id="tblSplitCell" type="button" title="Split cell words into next cell">Split</button>
+          <button id="tblSwapLeft" type="button" title="Swap entire column with left column">⇄Col</button>
+          <button id="tblSwapCellLeft" type="button" title="Swap only this cell (or selected rows) with left cell">⇄Cell</button>
+          <button id="tblAddColNums" type="button" title="Insert 1, 2, 3... column serial number row">+Col#</button>
+        </div>
+        <div class="ribbon-group">
+          <select id="snippetSelect" title="Insert Official Letter Section" style="font-size:12px;padding:3px 6px;">
+            <option value="">+ Section...</option>
+            <option value="prati">प्रति, (To)</option>
+            <option value="vishay">विषय: (Subject)</option>
+            <option value="sandarbh">संदर्भ: (Reference)</option>
+            <option value="mahoday">महोदय, (Salutation)</option>
+            <option value="bhavdiya">भवदीय + हस्ताक्षर (Signature)</option>
+            <option value="pratilipi">प्रतिलिपि : (Copy To)</option>
+            <option value="blank">____________ (Blank Line)</option>
+            <option value="danda">। (Hindi Danda)</option>
+          </select>
+        </div>
+      </div>
+      <div id="findBar" class="fmt-bar" style="display:none;background:#fefce8;">
+        <input type="text" id="findInput" placeholder="Find..." style="padding:3px 6px;font-size:12px;width:140px;" />
+        <input type="text" id="replaceInput" placeholder="Replace with..." style="padding:3px 6px;font-size:12px;width:140px;" />
+        <button id="btnReplaceOne" type="button">Replace Next</button>
+        <button id="btnReplaceAll" type="button">Replace All</button>
+        <button id="btnCloseFind" type="button">✕</button>
+      </div>
+      <div id="inputEditor" class="wysiwyg-editor" contenteditable="true" data-placeholder="Write your letter here, choose a Letter Template above, or paste (Ctrl+V)..."></div>
+    </div>
+    <div class="pane">
+      <div class="pane-header">
+        <span id="previewHeaderTitle">2. A4 Live Preview (DevLys 010 14pt + Times New Roman 12pt)</span>
+        <label style="font-size:12px;font-weight:600;">Zoom:
+          <select id="previewZoomSelect" style="font-size:11.5px;padding:2px 4px;">
+            <option value="0.75">75%</option>
+            <option value="0.9">90%</option>
+            <option value="1" selected>100%</option>
+            <option value="1.15">115%</option>
+          </select>
+        </label>
+        <button id="btnFsPreview" type="button" class="pane-fs-btn" title="Full Screen Preview (Esc to exit)">⛶</button>
+      </div>
+      <div class="preview-viewport">
+        <div id="preview"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="adBannerSlot" class="ad-slot" style="display:none;" aria-label="Advertisement"></div>
+
+  <footer>
+    <span id="status">Ready. Click "Copy for MS Word" or "Download .docx" for MS Word.</span>
+    <div class="footer-right">
+      <nav class="footer-links" aria-label="Documentation and Legal">
+        <a href="/guide.html" target="_blank" rel="noopener">Guide</a>
+        <span>·</span>
+        <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+        <span>·</span>
+        <a href="/terms.html" target="_blank" rel="noopener">Terms</a>
+      </nav>
+      <span id="wordCountBadge" style="font-weight:600;color:#334155;">Words: 0 | Chars: 0</span>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

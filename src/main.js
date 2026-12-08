@@ -1,0 +1,1883 @@
+import "./styles/main.css";
+import {
+  setCustomWordOverrides,
+  isLikelyDevlysText
+} from "./core/devlys-converter.js";
+import {
+  parseMarkdownOrPlain,
+  parseRichHtml,
+  buildHeaderFooterParts,
+  blocksToWordHtml,
+  blocksToPlain,
+  markdownToEditorHtml,
+  suggestFilename
+} from "./core/parser.js";
+import { DUMMY_SAMPLE, LETTER_TEMPLATES, SNIPPETS } from "./core/templates.js";
+import {
+  initStorageAndMigrate,
+  listProfiles,
+  getActiveProfileId,
+  setActiveProfileId,
+  getProfile,
+  saveProfile,
+  deleteProfile,
+  listDrafts,
+  saveDraft,
+  deleteDraft,
+  getActiveDoc,
+  saveActiveDoc,
+  listCustomTemplates,
+  saveCustomTemplate,
+  deleteCustomTemplate,
+  exportAllData,
+  importAllData
+} from "./core/storage.js";
+
+// ---- DOM Elements ----
+const inputEl = document.getElementById("inputEditor");
+const previewEl = document.getElementById("preview");
+const modeBadge = document.getElementById("modeBadge");
+const statusEl = document.getElementById("status");
+const autosaveBadge = document.getElementById("autosaveBadge");
+const fontWarnPill = document.getElementById("fontWarnPill");
+
+const chkTemplateEl = document.getElementById("chkTemplate");
+const hdrInputEl = document.getElementById("hdrInput");
+const ftrInputEl = document.getElementById("ftrInput");
+const kramankInputEl = document.getElementById("kramankInput");
+const dinankInputEl = document.getElementById("dinankInput");
+const chkRefRowEl = document.getElementById("chkRefRow");
+const chkRefBoldEl = document.getElementById("chkRefBold");
+const chkRefLineEl = document.getElementById("chkRefLine");
+const refSizeEl = document.getElementById("refSizeInput");
+const chkAutoJustifyEl = document.getElementById("chkAutoJustify");
+const chkAutoSigEl = document.getElementById("chkAutoSig");
+const overridesInputEl = document.getElementById("overridesInput");
+const overridesListEl = document.getElementById("overridesList");
+const lineSpacingEl = document.getElementById("lineSpacingSelect");
+const wordCountEl = document.getElementById("wordCountBadge");
+
+const logoInputEl = document.getElementById("logoInput");
+const logoWidthEl = document.getElementById("logoWidth");
+const logoPreviewEl = document.getElementById("logoPreview");
+const tplModalEl = document.getElementById("tplModal");
+const profileSelectEl = document.getElementById("profileSelect");
+const draftsSelectEl = document.getElementById("draftsSelect");
+const fileInputEl = document.getElementById("fileInput");
+const batchInputEl = document.getElementById("batchInput");
+
+const findBarEl = document.getElementById("findBar");
+const findInputEl = document.getElementById("findInput");
+const replaceInputEl = document.getElementById("replaceInput");
+const tableCtxGroupEl = document.getElementById("tableCtxGroup");
+const btnFillPlaceholders = document.getElementById("btnFillPlaceholders");
+const placeholderModalEl = document.getElementById("placeholderModal");
+const placeholderFieldsEl = document.getElementById("placeholderFields");
+const helpModalEl = document.getElementById("helpModal");
+
+const modeBtns = document.querySelectorAll(".mode-btn");
+const editorSizeEl = document.getElementById("editorSizeInput");
+const previewZoomEl = document.getElementById("previewZoomSelect");
+
+let currentBlocks = [];
+let headerLogoDataUrl = "";
+let currentTypingMode = "auto";
+let activeHfEditor = hdrInputEl;
+let activeProfileId = "default";
+let activeDraftId = null;
+let autoSaveTimer = null;
+
+// ---- Helpers ----
+const marginTopEl = document.getElementById("marginTopInput");
+const marginBottomEl = document.getElementById("marginBottomInput");
+const marginLeftEl = document.getElementById("marginLeftInput");
+const marginRightEl = document.getElementById("marginRightInput");
+
+function getPageMarginsMm() {
+  return {
+    top: Math.max(5, Math.min(50, parseInt(marginTopEl?.value, 10) || 15)),
+    bottom: Math.max(5, Math.min(50, parseInt(marginBottomEl?.value, 10) || 20)),
+    left: Math.max(5, Math.min(50, parseInt(marginLeftEl?.value, 10) || 18)),
+    right: Math.max(5, Math.min(50, parseInt(marginRightEl?.value, 10) || 18))
+  };
+}
+
+function applyPageMargins() {
+  const m = getPageMarginsMm();
+  previewEl.style.padding = `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`;
+  let st = document.getElementById("dynamicPageMarginStyle");
+  if (!st) {
+    st = document.createElement("style");
+    st.id = "dynamicPageMarginStyle";
+    document.head.appendChild(st);
+  }
+  st.textContent = `@media print { @page { size: A4; margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm; } }`;
+}
+
+function getOpts() {
+  return [
+    document.getElementById("hindiFont").value,
+    document.getElementById("engFont").value,
+    parseInt(document.getElementById("hindiSize").value, 10) || 14,
+    parseInt(document.getElementById("engSize").value, 10) || 12
+  ];
+}
+
+function getAlignOpts() {
+  return {
+    autoJustify: chkAutoJustifyEl ? chkAutoJustifyEl.checked : true,
+    autoSig: chkAutoSigEl ? chkAutoSigEl.checked : true
+  };
+}
+
+function getHeaderFooter() {
+  const refOpts = {
+    bold: chkRefBoldEl.checked,
+    line: chkRefLineEl.checked,
+    size: parseInt(refSizeEl.value, 10) || 14,
+    lineSpacing: lineSpacingEl.value || "1.35"
+  };
+  if (!chkTemplateEl.checked) return ["", "", "", "", "", 140, refOpts];
+  return [
+    hdrInputEl.innerHTML,
+    ftrInputEl.innerHTML,
+    chkRefRowEl.checked ? kramankInputEl.value : "",
+    chkRefRowEl.checked ? dinankInputEl.value : "",
+    headerLogoDataUrl,
+    parseInt(logoWidthEl.value, 10) || 140,
+    refOpts
+  ];
+}
+
+// ---- Font Detection (Phase 1) ----
+function checkLocalFontInstalled(fontName) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const sample = "dk;kZy; vkns'k 123";
+  ctx.font = "24px monospace";
+  const baseW = ctx.measureText(sample).width;
+  ctx.font = `24px '${fontName}', monospace`;
+  return Math.abs(ctx.measureText(sample).width - baseW) > 0.5;
+}
+
+function refreshFontWarning() {
+  const hFont = document.getElementById("hindiFont").value;
+  const installed = checkLocalFontInstalled(hFont);
+  fontWarnPill.style.display = installed ? "none" : "inline-block";
+  fontWarnPill.textContent = `⚠ ${hFont} not installed`;
+}
+
+fontWarnPill.addEventListener("click", () => {
+  const hFont = document.getElementById("hindiFont").value;
+  alert(
+    `'${hFont}' was not detected on this device.\n\n` +
+    `• Copy/Export for MS Word still embeds the exact '${hFont}' font tags.\n` +
+    `• To see Hindi glyphs in the browser preview (instead of DevLys ASCII), install ${hFont}.ttf on your OS.`
+  );
+});
+
+// ---- Overrides Interactive UI (Phase 4) ----
+function renderOverridesList() {
+  overridesListEl.innerHTML = "";
+  const lines = (overridesInputEl.value || "").split(/\r?\n/).filter(Boolean);
+  lines.forEach((ln, idx) => {
+    const eq = ln.indexOf("=");
+    const hw = eq > 0 ? ln.slice(0, eq).trim() : ln.trim();
+    const dw = eq > 0 ? ln.slice(eq + 1).trim() : "";
+    const row = document.createElement("div");
+    row.className = "override-row";
+    row.innerHTML =
+      `<input type="text" placeholder="Hindi Word" value="${hw.replace(/"/g, "&quot;")}" data-role="hw" />` +
+      `<input type="text" placeholder="DevLys Text" value="${dw.replace(/"/g, "&quot;")}" data-role="dw" />` +
+      `<button type="button" style="padding:3px 7px;font-size:11px;">✕</button>`;
+    const sync = () => {
+      const rows = [...overridesListEl.querySelectorAll(".override-row")];
+      overridesInputEl.value = rows
+        .map(r => {
+          const a = r.querySelector('[data-role="hw"]').value.trim();
+          const b = r.querySelector('[data-role="dw"]').value.trim();
+          return a && b ? `${a}=${b}` : "";
+        })
+        .filter(Boolean)
+        .join("\n");
+      saveTemplateAndRecompute(false);
+    };
+    row.querySelector('[data-role="hw"]').addEventListener("input", sync);
+    row.querySelector('[data-role="dw"]').addEventListener("input", sync);
+    row.querySelector("button").addEventListener("click", () => {
+      const next = lines.filter((_, i) => i !== idx);
+      overridesInputEl.value = next.join("\n");
+      renderOverridesList();
+      saveTemplateAndRecompute(false);
+    });
+    overridesListEl.appendChild(row);
+  });
+}
+
+document.getElementById("btnAddOverride").addEventListener("click", () => {
+  const row = document.createElement("div");
+  row.className = "override-row";
+  row.innerHTML =
+    `<input type="text" placeholder="Hindi Word (e.g. सलूम्बर)" data-role="hw" />` +
+    `<input type="text" placeholder="DevLys (e.g. lywEcj)" data-role="dw" />` +
+    `<button type="button" style="padding:3px 7px;font-size:11px;">✕</button>`;
+  const sync = () => {
+    const rows = [...overridesListEl.querySelectorAll(".override-row")];
+    overridesInputEl.value = rows
+      .map(r => {
+        const a = r.querySelector('[data-role="hw"]').value.trim();
+        const b = r.querySelector('[data-role="dw"]').value.trim();
+        return a && b ? `${a}=${b}` : "";
+      })
+      .filter(Boolean)
+      .join("\n");
+    saveTemplateAndRecompute(false);
+  };
+  row.querySelector('[data-role="hw"]').addEventListener("input", sync);
+  row.querySelector('[data-role="dw"]').addEventListener("input", sync);
+  row.querySelector("button").addEventListener("click", () => {
+    row.remove();
+    sync();
+  });
+  overridesListEl.appendChild(row);
+});
+
+function rebuildCustomOverrides() {
+  const map = {};
+  (overridesInputEl.value || "").split(/\r?\n/).forEach(ln => {
+    const idx = ln.indexOf("=");
+    if (idx > 0) {
+      const k = ln.slice(0, idx).trim();
+      const v = ln.slice(idx + 1).trim();
+      if (k && v) map[k] = v;
+    }
+  });
+  setCustomWordOverrides(map);
+}
+
+// ---- Logo & Profile UI ----
+function updateLogoPreview() {
+  if (headerLogoDataUrl) {
+    logoPreviewEl.src = headerLogoDataUrl;
+    logoPreviewEl.style.display = "inline-block";
+  } else {
+    logoPreviewEl.style.display = "none";
+    logoPreviewEl.removeAttribute("src");
+  }
+}
+
+function applyProfileToUi(prof) {
+  if (!prof) return;
+  chkTemplateEl.checked = Boolean(prof.enabled);
+  if (prof.headerHtml) hdrInputEl.innerHTML = prof.headerHtml;
+  else if (prof.header) hdrInputEl.innerHTML = markdownToEditorHtml(prof.header.replace(/\s+\|\s+|\|\|/g, "\n"));
+  else hdrInputEl.innerHTML = "";
+
+  if (prof.footerHtml) ftrInputEl.innerHTML = prof.footerHtml;
+  else if (prof.footer) ftrInputEl.innerHTML = markdownToEditorHtml(prof.footer.replace(/\s+\|\s+|\|\|/g, "\n"));
+  else ftrInputEl.innerHTML = "";
+
+  kramankInputEl.value = typeof prof.kramank === "string" ? prof.kramank : "क्रमांक : ____________";
+  dinankInputEl.value = typeof prof.dinank === "string" ? prof.dinank : "दिनांक : ____________";
+  chkRefRowEl.checked = typeof prof.refRow === "boolean" ? prof.refRow : true;
+  chkRefBoldEl.checked = Boolean(prof.refBold);
+  chkRefLineEl.checked = Boolean(prof.refLine);
+  refSizeEl.value = prof.refSize || 14;
+  chkAutoJustifyEl.checked = typeof prof.autoJustify === "boolean" ? prof.autoJustify : true;
+  chkAutoSigEl.checked = typeof prof.autoSig === "boolean" ? prof.autoSig : true;
+  overridesInputEl.value = typeof prof.overrides === "string" ? prof.overrides : "";
+  lineSpacingEl.value = prof.lineSpacing || "1.35";
+  headerLogoDataUrl = prof.logoDataUrl || "";
+  logoWidthEl.value = prof.logoWidth || 140;
+  if (prof.hindiFont) document.getElementById("hindiFont").value = prof.hindiFont;
+  if (prof.engFont) document.getElementById("engFont").value = prof.engFont;
+  if (prof.hindiSize) document.getElementById("hindiSize").value = prof.hindiSize;
+  if (prof.engSize) document.getElementById("engSize").value = prof.engSize;
+  if (prof.marginsMm) {
+    if (marginTopEl) marginTopEl.value = prof.marginsMm.top ?? 15;
+    if (marginBottomEl) marginBottomEl.value = prof.marginsMm.bottom ?? 20;
+    if (marginLeftEl) marginLeftEl.value = prof.marginsMm.left ?? 18;
+    if (marginRightEl) marginRightEl.value = prof.marginsMm.right ?? 18;
+  }
+
+  applyPageMargins();
+  updateLogoPreview();
+  renderOverridesList();
+  rebuildCustomOverrides();
+  refreshFontWarning();
+}
+
+function collectProfileFromUi(name = "Default Office") {
+  const [hFont, eFont, hSize, eSize] = getOpts();
+  return {
+    id: activeProfileId,
+    name,
+    enabled: chkTemplateEl.checked,
+    headerHtml: hdrInputEl.innerHTML,
+    footerHtml: ftrInputEl.innerHTML,
+    header: hdrInputEl.innerText || "",
+    footer: ftrInputEl.innerText || "",
+    kramank: kramankInputEl.value,
+    dinank: dinankInputEl.value,
+    refRow: chkRefRowEl.checked,
+    refBold: chkRefBoldEl.checked,
+    refLine: chkRefLineEl.checked,
+    refSize: parseInt(refSizeEl.value, 10) || 14,
+    autoJustify: chkAutoJustifyEl.checked,
+    autoSig: chkAutoSigEl.checked,
+    overrides: overridesInputEl.value,
+    lineSpacing: lineSpacingEl.value,
+    logoDataUrl: headerLogoDataUrl,
+    logoWidth: parseInt(logoWidthEl.value, 10) || 140,
+    hindiFont: hFont,
+    engFont: eFont,
+    hindiSize: hSize,
+    engSize: eSize,
+    marginsMm: getPageMarginsMm()
+  };
+}
+
+async function refreshProfilesDropdown() {
+  const profiles = await listProfiles();
+  profileSelectEl.innerHTML = "";
+  profiles.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name || p.id;
+    if (p.id === activeProfileId) opt.selected = true;
+    profileSelectEl.appendChild(opt);
+  });
+}
+
+async function refreshDraftsDropdown() {
+  const drafts = await listDrafts();
+  draftsSelectEl.innerHTML = `<option value="">Saved Drafts (${drafts.length})</option>`;
+  drafts.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.id;
+    opt.textContent = `${d.title} (${d.time})`;
+    draftsSelectEl.appendChild(opt);
+  });
+}
+
+async function saveTemplateAndRecompute(showMsg = false) {
+  rebuildCustomOverrides();
+  const existing = await getProfile(activeProfileId);
+  const profileObj = collectProfileFromUi((existing && existing.name) || "Default Office");
+  await saveProfile(profileObj);
+  if (showMsg) statusEl.textContent = `Saved profile "${profileObj.name}" locally in IndexedDB.`;
+  recompute();
+}
+
+// ---- Core Recompute & Auto-Save ----
+function updatePlaceholdersButton() {
+  const txt = inputEl.innerText || "";
+  const hasPlaceholders = /\{\{[^}]+\}\}/.test(txt);
+  btnFillPlaceholders.style.display = hasPlaceholders ? "inline-block" : "none";
+}
+
+function scheduleAutoSave() {
+  if (autosaveBadge) autosaveBadge.textContent = "Saving...";
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(async () => {
+    await saveActiveDoc({
+      html: inputEl.innerHTML,
+      draftId: activeDraftId,
+      updatedAt: Date.now()
+    });
+    if (autosaveBadge) autosaveBadge.textContent = "Auto-saved locally";
+  }, 450);
+}
+
+function recompute(skipSave = false) {
+  const typingMode = currentTypingMode;
+  const plainTxt = inputEl.innerText || "";
+  const words = plainTxt.trim() ? plainTxt.trim().split(/\s+/).length : 0;
+  const chars = plainTxt.replace(/\s+/g, "").length;
+  if (wordCountEl) wordCountEl.textContent = `Words: ${words} | Chars: ${chars}`;
+
+  const isDev = typingMode === "devlys" || (typingMode === "auto" && isLikelyDevlysText(plainTxt));
+  modeBadge.textContent = typingMode === "devlys"
+    ? "Mode: DevLys Typing"
+    : (typingMode === "phonetic"
+      ? "Mode: Phonetic Hindi"
+      : (typingMode === "english"
+        ? "Mode: English Typing"
+        : (isDev ? "Mode: DevLys Detected" : "Mode: WYSIWYG")));
+
+  currentBlocks = parseRichHtml(inputEl.innerHTML, typingMode, getAlignOpts());
+  const [hFont, eFont, hSize, eSize] = getOpts();
+  const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+  const prevTitle = document.getElementById("previewHeaderTitle");
+  if (prevTitle) prevTitle.textContent = `2. A4 Live Preview (${hFont} ${hSize}pt + ${eFont} ${eSize}pt)`;
+  const fontsBtn = document.getElementById("btnFontsMenu");
+  if (fontsBtn) {
+    const eShort = eFont === "Times New Roman" ? "TNR" : eFont;
+    fontsBtn.textContent = `🔤 ${hFont} ${hSize}pt · ${eShort} ${eSize}pt ▾`;
+  }
+  previewEl.innerHTML = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, true, refOpts);
+
+  updatePlaceholdersButton();
+  if (!skipSave) scheduleAutoSave();
+}
+
+function setEditorFromMarkdown(mdText) {
+  inputEl.innerHTML = markdownToEditorHtml(mdText);
+  recompute();
+}
+
+// ---- Preview Zoom (Phase 3) ----
+previewZoomEl.addEventListener("change", () => {
+  const z = parseFloat(previewZoomEl.value) || 1;
+  previewEl.style.transform = `scale(${z})`;
+});
+
+// ---- Smart Dropdown Menus ----
+const menuPairs = [
+  ["btnFontsMenu", "fontsMenu"],
+  ["btnExportMenu", "exportMenu"],
+  ["btnToolsMenu", "toolsMenu"]
+];
+
+function closeAllDropdowns(exceptId = null) {
+  menuPairs.forEach(([, menuId]) => {
+    if (menuId !== exceptId) document.getElementById(menuId)?.classList.remove("open");
+  });
+}
+
+menuPairs.forEach(([btnId, menuId]) => {
+  const btn = document.getElementById(btnId);
+  const menu = document.getElementById(menuId);
+  if (!btn || !menu) return;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = menu.classList.contains("open");
+    closeAllDropdowns();
+    if (!isOpen) menu.classList.add("open");
+  });
+  menu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (e.target.closest("button") && menuId !== "fontsMenu") {
+      menu.classList.remove("open");
+    }
+  });
+});
+
+document.addEventListener("click", () => closeAllDropdowns());
+
+document.querySelectorAll(".font-preset-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.getElementById("hindiFont").value = btn.dataset.hf;
+    document.getElementById("hindiSize").value = btn.dataset.hs;
+    document.getElementById("engFont").value = btn.dataset.ef;
+    document.getElementById("engSize").value = btn.dataset.es;
+    refreshFontWarning();
+    saveTemplateAndRecompute(false);
+    closeAllDropdowns();
+  });
+});
+
+// ---- Pane Full Screen Toggle ----
+const mainEl = document.querySelector("main");
+const btnFsEditor = document.getElementById("btnFsEditor");
+const btnFsPreview = document.getElementById("btnFsPreview");
+
+function setFocusPane(mode) {
+  mainEl.classList.remove("focus-editor", "focus-preview");
+  btnFsEditor.classList.remove("active");
+  btnFsPreview.classList.remove("active");
+  btnFsEditor.textContent = "⛶";
+  btnFsPreview.textContent = "⛶";
+  if (mode === "editor") {
+    mainEl.classList.add("focus-editor");
+    btnFsEditor.classList.add("active");
+    btnFsEditor.textContent = "⤢ Split";
+    inputEl.focus();
+  } else if (mode === "preview") {
+    mainEl.classList.add("focus-preview");
+    btnFsPreview.classList.add("active");
+    btnFsPreview.textContent = "⤢ Split";
+  }
+}
+
+btnFsEditor.addEventListener("click", () => {
+  setFocusPane(mainEl.classList.contains("focus-editor") ? "split" : "editor");
+});
+
+btnFsPreview.addEventListener("click", () => {
+  setFocusPane(mainEl.classList.contains("focus-preview") ? "split" : "preview");
+});
+
+// ---- Modal Close on Escape / Backdrop (Phase 1) ----
+function closeAllModals() {
+  tplModalEl.style.display = "none";
+  placeholderModalEl.style.display = "none";
+  helpModalEl.style.display = "none";
+  closeAllDropdowns();
+}
+
+document.getElementById("btnHelp").addEventListener("click", () => {
+  closeAllDropdowns();
+  helpModalEl.style.display = "flex";
+});
+document.getElementById("btnCloseHelp").addEventListener("click", () => {
+  helpModalEl.style.display = "none";
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeAllModals();
+    setFocusPane("split");
+  }
+});
+[tplModalEl, placeholderModalEl, helpModalEl].forEach(m => {
+  m.addEventListener("click", (e) => {
+    if (e.target === m) closeAllModals();
+  });
+});
+
+// ---- Profile Switcher Events ----
+profileSelectEl.addEventListener("change", async (e) => {
+  activeProfileId = e.target.value;
+  await setActiveProfileId(activeProfileId);
+  const prof = await getProfile(activeProfileId);
+  applyProfileToUi(prof);
+  recompute();
+});
+
+document.getElementById("btnNewProfile").addEventListener("click", async () => {
+  const name = prompt("Enter new Letterpad profile name (e.g. Block Office):");
+  if (!name || !name.trim()) return;
+  const newId = `prof_${Date.now()}`;
+  activeProfileId = newId;
+  const prof = collectProfileFromUi(name.trim());
+  await saveProfile(prof);
+  await setActiveProfileId(newId);
+  await refreshProfilesDropdown();
+  statusEl.textContent = `Created profile "${name.trim()}".`;
+});
+
+document.getElementById("btnRenameProfile").addEventListener("click", async () => {
+  const existing = await getProfile(activeProfileId);
+  const newName = prompt("Rename Letterpad profile:", (existing && existing.name) || "");
+  if (!newName || !newName.trim()) return;
+  await saveProfile({ ...(existing || collectProfileFromUi()), id: activeProfileId, name: newName.trim() });
+  await refreshProfilesDropdown();
+  statusEl.textContent = `Renamed profile to "${newName.trim()}".`;
+});
+
+document.getElementById("btnDeleteProfile").addEventListener("click", async () => {
+  const profiles = await listProfiles();
+  if (profiles.length <= 1) {
+    alert("Cannot delete the last remaining profile.");
+    return;
+  }
+  await deleteProfile(activeProfileId);
+  const remaining = await listProfiles();
+  activeProfileId = remaining[0].id;
+  await setActiveProfileId(activeProfileId);
+  applyProfileToUi(remaining[0]);
+  await refreshProfilesDropdown();
+  recompute();
+});
+
+// ---- Header / Footer Modal Formatting ----
+[hdrInputEl, ftrInputEl].forEach(ed => {
+  ed.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (e.shiftKey) document.execCommand("outdent", false, null);
+      else document.execCommand("insertText", false, "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0");
+      saveTemplateAndRecompute(false);
+    }
+  });
+});
+hdrInputEl.addEventListener("focus", () => { activeHfEditor = hdrInputEl; });
+ftrInputEl.addEventListener("focus", () => { activeHfEditor = ftrInputEl; });
+document.querySelectorAll(".hf-fmt-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    activeHfEditor.focus();
+    document.execCommand(b.dataset.cmd, false, null);
+    saveTemplateAndRecompute(false);
+  });
+});
+
+function applyStyleToHfSelection(prop, val) {
+  activeHfEditor.focus();
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  if (!range.collapsed) {
+    const sp = document.createElement("span");
+    sp.style[prop] = val;
+    try {
+      sp.appendChild(range.extractContents());
+      range.insertNode(sp);
+      range.selectNodeContents(sp);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch (_) {}
+    saveTemplateAndRecompute(false);
+  }
+}
+
+document.getElementById("hfFontSelect").addEventListener("change", (e) => {
+  if (e.target.value) applyStyleToHfSelection("fontFamily", `'${e.target.value}'`);
+  e.target.value = "";
+});
+document.getElementById("hfSizeSelect").addEventListener("change", (e) => {
+  if (e.target.value) applyStyleToHfSelection("fontSize", e.target.value);
+  e.target.value = "";
+});
+
+// ---- Logo & Letterpad Settings ----
+logoInputEl.addEventListener("change", (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 400;
+      const scale = img.width > maxW ? (maxW / img.width) : 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      headerLogoDataUrl = canvas.toDataURL("image/png");
+      updateLogoPreview();
+      saveTemplateAndRecompute(false);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(f);
+});
+logoWidthEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+document.getElementById("btnRemoveLogo").addEventListener("click", () => {
+  headerLogoDataUrl = "";
+  logoInputEl.value = "";
+  updateLogoPreview();
+  saveTemplateAndRecompute(false);
+});
+
+chkTemplateEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+hdrInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
+ftrInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
+kramankInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
+dinankInputEl.addEventListener("input", () => saveTemplateAndRecompute(false));
+chkRefRowEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+chkRefBoldEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+chkRefLineEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+refSizeEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+chkAutoJustifyEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+chkAutoSigEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+lineSpacingEl.addEventListener("change", () => saveTemplateAndRecompute(false));
+
+document.getElementById("btnOpenTpl").addEventListener("click", () => { tplModalEl.style.display = "flex"; });
+document.getElementById("btnCloseTpl").addEventListener("click", () => { tplModalEl.style.display = "none"; });
+
+document.getElementById("btnIncKramank").addEventListener("click", () => {
+  const val = kramankInputEl.value;
+  const m = /(\d+)(\D*)$/.exec(val);
+  if (m) {
+    const nextNum = String(parseInt(m[1], 10) + 1).padStart(m[1].length, "0");
+    kramankInputEl.value = val.slice(0, m.index) + nextNum + m[2];
+  } else {
+    kramankInputEl.value = `${val.replace(/_+$/, "").trim()} 01`;
+  }
+  saveTemplateAndRecompute(false);
+});
+
+document.getElementById("btnTodayDate").addEventListener("click", () => {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  dinankInputEl.value = `दिनांक : ${dd}.${mm}.${yyyy}`;
+  saveTemplateAndRecompute(false);
+});
+
+document.getElementById("btnExportTpl").addEventListener("click", async () => {
+  await saveTemplateAndRecompute(false);
+  const prof = await getProfile(activeProfileId);
+  const blob = new Blob([JSON.stringify(prof || {}, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "letterpad_profile.json";
+  a.click();
+  URL.revokeObjectURL(url);
+  statusEl.textContent = "Exported letterpad_profile.json.";
+});
+
+const tplFileEl = document.getElementById("tplFileInput");
+document.getElementById("btnImportTpl").addEventListener("click", () => tplFileEl.click());
+tplFileEl.addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    applyProfileToUi({ ...obj, enabled: obj.enabled !== false });
+    await saveTemplateAndRecompute(true);
+  } catch (err) {
+    alert("Invalid profile JSON: " + err.message);
+  } finally {
+    tplFileEl.value = "";
+  }
+});
+
+document.getElementById("btnResetTpl").addEventListener("click", async () => {
+  applyProfileToUi({
+    enabled: chkTemplateEl.checked,
+    kramank: "क्रमांक : ____________",
+    dinank: "दिनांक : ____________",
+    refRow: true,
+    autoJustify: true,
+    autoSig: true,
+    logoWidth: 140
+  });
+  await saveTemplateAndRecompute(true);
+});
+
+document.getElementById("btnSaveTpl").addEventListener("click", async () => {
+  chkTemplateEl.checked = true;
+  await saveTemplateAndRecompute(true);
+  tplModalEl.style.display = "none";
+});
+
+// ---- Smart Placeholders Modal (Phase 4) ----
+btnFillPlaceholders.addEventListener("click", () => {
+  const txt = inputEl.innerText || "";
+  const matches = [...txt.matchAll(/\{\{([^}]+)\}\}/g)].map(m => m[1].trim());
+  const unique = [...new Set(matches)];
+  if (!unique.length) return;
+
+  placeholderFieldsEl.innerHTML = "";
+  unique.forEach(key => {
+    const lbl = document.createElement("label");
+    lbl.style.fontSize = "13px";
+    lbl.style.fontWeight = "600";
+    lbl.innerHTML = `${key.replace(/_/g, " ")}:<input type="text" data-ph="${key.replace(/"/g, "&quot;")}" placeholder="Enter ${key}..." style="width:100%;margin-top:3px;" />`;
+    placeholderFieldsEl.appendChild(lbl);
+  });
+  placeholderModalEl.style.display = "flex";
+  const firstInput = placeholderFieldsEl.querySelector("input");
+  if (firstInput) firstInput.focus();
+});
+
+document.getElementById("btnClosePlaceholders").addEventListener("click", () => {
+  placeholderModalEl.style.display = "none";
+});
+
+document.getElementById("btnApplyPlaceholders").addEventListener("click", () => {
+  const inputs = [...placeholderFieldsEl.querySelectorAll("input[data-ph]")];
+  let html = inputEl.innerHTML;
+  inputs.forEach(inp => {
+    const val = inp.value.trim();
+    if (!val) return;
+    const token = `{{${inp.dataset.ph}}}`;
+    html = html.split(token).join(val);
+  });
+  inputEl.innerHTML = html;
+  placeholderModalEl.style.display = "none";
+  recompute();
+  statusEl.textContent = "Applied template placeholders.";
+});
+
+// ---- Table Context Controls (Phase 4) ----
+function getActiveTableCell() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const el = sel.getRangeAt(0).startContainer;
+  const node = el.nodeType === 1 ? el : el.parentElement;
+  return node ? node.closest("td, th") : null;
+}
+
+function updateTableContextVisibility() {
+  const cell = getActiveTableCell();
+  tableCtxGroupEl.style.display = cell ? "inline-flex" : "none";
+}
+
+document.addEventListener("selectionchange", () => {
+  if (document.activeElement === inputEl) updateTableContextVisibility();
+});
+
+document.getElementById("tblAddRow").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell) return;
+  const tr = cell.closest("tr");
+  const newRow = tr.cloneNode(true);
+  newRow.querySelectorAll("td, th").forEach(c => { c.innerHTML = "&nbsp;"; });
+  tr.after(newRow);
+  recompute();
+});
+
+document.getElementById("tblDelRow").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell) return;
+  const tr = cell.closest("tr");
+  const tbl = tr.closest("table");
+  if (tbl.querySelectorAll("tr").length > 1) tr.remove();
+  else tbl.remove();
+  recompute();
+});
+
+document.getElementById("tblAddCol").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell) return;
+  const colIdx = cell.cellIndex;
+  const tbl = cell.closest("table");
+  tbl.querySelectorAll("tr").forEach((tr, rIdx) => {
+    const newCell = document.createElement(rIdx === 0 && tr.querySelector("th") ? "th" : "td");
+    newCell.innerHTML = "&nbsp;";
+    const ref = tr.cells[colIdx];
+    if (ref) ref.after(newCell);
+    else tr.appendChild(newCell);
+  });
+  recompute();
+});
+
+document.getElementById("tblDelCol").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell) return;
+  const colIdx = cell.cellIndex;
+  const tbl = cell.closest("table");
+  if (tbl.rows[0] && tbl.rows[0].cells.length <= 1) {
+    tbl.remove();
+  } else {
+    tbl.querySelectorAll("tr").forEach(tr => {
+      if (tr.cells[colIdx]) tr.deleteCell(colIdx);
+    });
+  }
+  recompute();
+});
+
+document.getElementById("tblMergeLeft").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell || !cell.previousElementSibling) return;
+  const prev = cell.previousElementSibling;
+  const curText = cell.innerHTML.replace(/^(&nbsp;|\s)+|(&nbsp;|\s)+$/g, "");
+  if (curText) prev.innerHTML = `${prev.innerHTML.replace(/(&nbsp;|\s)+$/g, "")} ${curText}`.trim();
+  cell.innerHTML = "&nbsp;";
+  recompute();
+});
+
+document.getElementById("tblSplitCell").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell || !cell.nextElementSibling) return;
+  const txt = (cell.innerText || "").trim();
+  const parts = txt.split(/\s+/);
+  if (parts.length < 2) return;
+  cell.textContent = parts[0];
+  const nxt = cell.nextElementSibling;
+  const nxtTxt = (nxt.innerText || "").trim();
+  nxt.textContent = nxtTxt ? `${parts.slice(1).join(" ")} ${nxtTxt}` : parts.slice(1).join(" ");
+  recompute();
+});
+
+tableCtxGroupEl.querySelectorAll("button").forEach(btn => {
+  btn.addEventListener("mousedown", (e) => e.preventDefault());
+});
+
+document.getElementById("tblSwapLeft").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell) { statusEl.textContent = "Click inside a table cell first."; return; }
+  if (cell.cellIndex < 1) { statusEl.textContent = "Place cursor in column 2 or later to swap left."; return; }
+  const colIdx = cell.cellIndex;
+  const tbl = cell.closest("table");
+  tbl.querySelectorAll("tr").forEach(tr => {
+    const cur = tr.cells[colIdx];
+    const prev = tr.cells[colIdx - 1];
+    if (cur && prev) {
+      const tmp = prev.innerHTML;
+      prev.innerHTML = cur.innerHTML;
+      cur.innerHTML = tmp;
+    }
+  });
+  recompute();
+  statusEl.textContent = `Swapped column ${colIdx + 1} with column ${colIdx}.`;
+});
+
+document.getElementById("tblSwapCellLeft").addEventListener("click", () => {
+  const sel = window.getSelection();
+  const cell = getActiveTableCell();
+  if (!cell) { statusEl.textContent = "Click inside a table cell first."; return; }
+  if (cell.cellIndex < 1) { statusEl.textContent = "Place cursor in column 2 or later to swap left."; return; }
+  const colIdx = cell.cellIndex;
+  const tbl = cell.closest("table");
+  const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+
+  let swappedCount = 0;
+  if (range && !range.collapsed) {
+    tbl.querySelectorAll("tr").forEach(tr => {
+      const cur = tr.cells[colIdx];
+      const prev = tr.cells[colIdx - 1];
+      if (cur && prev && (range.intersectsNode(cur) || range.intersectsNode(prev))) {
+        const tmp = prev.innerHTML;
+        prev.innerHTML = cur.innerHTML;
+        cur.innerHTML = tmp;
+        swappedCount++;
+      }
+    });
+  }
+  if (!swappedCount) {
+    const prev = cell.previousElementSibling;
+    if (prev) {
+      const tmp = prev.innerHTML;
+      prev.innerHTML = cell.innerHTML;
+      cell.innerHTML = tmp;
+      swappedCount = 1;
+    }
+  }
+  recompute();
+  statusEl.textContent = `Swapped ${swappedCount} cell(s) with left cell.`;
+});
+
+document.getElementById("tblAddColNums").addEventListener("click", () => {
+  const cell = getActiveTableCell();
+  if (!cell) return;
+  const tbl = cell.closest("table");
+  const firstRow = tbl.rows[0];
+  if (!firstRow) return;
+  const colCount = firstRow.cells.length;
+  const numRow = document.createElement("tr");
+  for (let c = 1; c <= colCount; c++) {
+    const td = document.createElement("td");
+    td.style.textAlign = "center";
+    td.innerHTML = `<b>${c}</b>`;
+    numRow.appendChild(td);
+  }
+  firstRow.after(numRow);
+  recompute();
+});
+
+// ---- Main Editor Events ----
+inputEl.addEventListener("paste", (e) => {
+  const html = e.clipboardData.getData("text/html");
+  const plain = e.clipboardData.getData("text/plain");
+  if (currentTypingMode !== "auto") {
+    currentTypingMode = "auto";
+    modeBtns.forEach(b => b.classList.toggle("btn-mode-active", b.dataset.mode === "auto"));
+  }
+  if (!html && plain) {
+    const tsvLines = plain.replace(/\r\n/g, "\n").split("\n").filter(l => l.trim());
+    if (tsvLines.length >= 2 && tsvLines.every(l => l.includes("\t"))) {
+      e.preventDefault();
+      const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const rowsHtml = tsvLines.map((ln, idx) => {
+        const tag = idx === 0 ? "th" : "td";
+        return `<tr>${ln.split("\t").map(c => `<${tag}>${esc(c.trim()) || "&nbsp;"}</${tag}>`).join("")}</tr>`;
+      }).join("");
+      execFmt("insertHTML", `<table>${rowsHtml}</table><p><br/></p>`);
+      return;
+    }
+    if (plain.includes("**") || /^\s*\d+\.\s+/m.test(plain) || /^\s*\|.*\|\s*$/m.test(plain)) {
+      e.preventDefault();
+      setEditorFromMarkdown(plain);
+      return;
+    }
+  }
+  setTimeout(recompute, 0);
+});
+inputEl.addEventListener("input", () => recompute());
+
+["hindiFont", "engFont"].forEach(id => {
+  document.getElementById(id).addEventListener("change", () => {
+    if (id === "hindiFont") refreshFontWarning();
+    saveTemplateAndRecompute(false);
+  });
+});
+
+["hindiSize", "engSize"].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener("input", () => recompute());
+  el.addEventListener("change", () => saveTemplateAndRecompute(false));
+});
+
+[marginTopEl, marginBottomEl, marginLeftEl, marginRightEl].forEach(el => {
+  if (!el) return;
+  el.addEventListener("input", () => applyPageMargins());
+  el.addEventListener("change", () => {
+    applyPageMargins();
+    saveTemplateAndRecompute(false);
+  });
+});
+
+document.getElementById("btnSample").addEventListener("click", () => {
+  activeDraftId = null;
+  setEditorFromMarkdown(DUMMY_SAMPLE);
+  statusEl.textContent = "Loaded dummy sample.";
+});
+
+document.getElementById("btnClear").addEventListener("click", () => {
+  activeDraftId = null;
+  inputEl.innerHTML = "";
+  recompute();
+  statusEl.textContent = "Cleared.";
+});
+
+// ---- Full Backup & Restore (Transfer Across Computers) ----
+const backupFileEl = document.getElementById("backupFileInput");
+document.getElementById("btnExportAll").addEventListener("click", async () => {
+  const payload = await exportAllData();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `uni2devlys_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  statusEl.textContent = "Exported full backup (profiles + custom templates + drafts).";
+});
+
+document.getElementById("btnImportAll").addEventListener("click", () => backupFileEl.click());
+backupFileEl.addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const payload = JSON.parse(await f.text());
+    await importAllData(payload);
+    activeProfileId = await getActiveProfileId();
+    const prof = await getProfile(activeProfileId);
+    applyProfileToUi(prof);
+    await refreshProfilesDropdown();
+    await refreshTemplatesDropdown();
+    await refreshDraftsDropdown();
+    recompute();
+    statusEl.textContent = "Restored full backup (profiles + custom templates + drafts).";
+  } catch (err) {
+    alert("Invalid backup file: " + err.message);
+  } finally {
+    backupFileEl.value = "";
+  }
+});
+
+// ---- Lazy-Loaded File Importer (Phase 1) ----
+document.getElementById("btnImport").addEventListener("click", () => fileInputEl.click());
+fileInputEl.addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  statusEl.textContent = `Loading importer & reading ${file.name}...`;
+  try {
+    const { importDocumentFile } = await import("./core/importers.js");
+    const result = await importDocumentFile(file);
+    activeDraftId = null;
+    if (result.type === "html") {
+      inputEl.innerHTML = result.content;
+      recompute();
+    } else {
+      setEditorFromMarkdown(result.content);
+    }
+    statusEl.textContent = `Imported ${file.name} locally (offline-ready).`;
+  } catch (err) {
+    statusEl.textContent = `Import error: ${err.message}`;
+    alert(`Could not import ${file.name}:\n${err.message}`);
+  } finally {
+    fileInputEl.value = "";
+  }
+});
+
+// ---- Batch File Conversion to ZIP (Phase 4) ----
+document.getElementById("btnBatchConvert").addEventListener("click", () => batchInputEl.click());
+batchInputEl.addEventListener("change", async (e) => {
+  const files = [...(e.target.files || [])];
+  if (!files.length) return;
+  statusEl.textContent = `Batch converting ${files.length} file(s)...`;
+  try {
+    const [{ default: JSZip }, { importDocumentFile }, { generateDocxBlob }] = await Promise.all([
+      import("jszip"),
+      import("./core/importers.js"),
+      import("./core/docx-exporter.js")
+    ]);
+    const zip = new JSZip();
+    const [hFont, eFont, hSize, eSize] = getOpts();
+    const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+
+    for (const f of files) {
+      const res = await importDocumentFile(f);
+      const blocks = res.type === "html"
+        ? parseRichHtml(res.content, "auto", getAlignOpts())
+        : parseMarkdownOrPlain(res.content, "auto", getAlignOpts());
+      const blob = await generateDocxBlob({
+        blocks,
+        hFont,
+        eFont,
+        hSize,
+        eSize,
+        hdrHtml: hdr,
+        ftrHtml: ftr,
+        kramankText: krm,
+        dinankText: dnk,
+        logoDataUrl: logo,
+        logoWidth: logoW,
+        refOpts,
+        marginsMm: getPageMarginsMm()
+      });
+      const outName = f.name.replace(/\.[^.]+$/, "") + "_DevLys.docx";
+      zip.file(outName, blob);
+    }
+
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DevLys_Batch_${new Date().toISOString().slice(0, 10)}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+    statusEl.textContent = `Batch converted ${files.length} file(s) into ZIP.`;
+  } catch (err) {
+    statusEl.textContent = `Batch error: ${err.message}`;
+    alert(`Batch conversion error:\n${err.message}`);
+  } finally {
+    batchInputEl.value = "";
+  }
+});
+
+// ---- Export / Copy / Download .docx & .doc / Print ----
+document.getElementById("btnCopyRaw").addEventListener("click", async () => {
+  const plain = blocksToPlain(currentBlocks);
+  await navigator.clipboard.writeText(plain);
+  statusEl.textContent = "Copied raw DevLys text.";
+});
+
+document.getElementById("btnCopyWord").addEventListener("click", async () => {
+  const btn = document.getElementById("btnCopyWord");
+  const [hFont, eFont, hSize, eSize] = getOpts();
+  const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+  const bodyHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, false, refOpts);
+  const fullHtml =
+    `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">` +
+    `<head><meta charset="utf-8"></head><body><!--StartFragment-->${bodyHtml}<!--EndFragment--></body></html>`;
+  const plain = blocksToPlain(currentBlocks);
+  let copied = false;
+
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([fullHtml], { type: "text/html" }),
+          "text/plain": new Blob([plain], { type: "text/plain" })
+        })
+      ]);
+      copied = true;
+    }
+  } catch (_) {}
+
+  if (!copied) {
+    const tmp = document.createElement("div");
+    tmp.contentEditable = "true";
+    tmp.style.position = "fixed";
+    tmp.style.left = "-9999px";
+    tmp.style.top = "0";
+    tmp.innerHTML = bodyHtml;
+    document.body.appendChild(tmp);
+    tmp.focus();
+    const range = document.createRange();
+    range.selectNodeContents(tmp);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    copied = document.execCommand("copy");
+    sel.removeAllRanges();
+    document.body.removeChild(tmp);
+  }
+
+  if (copied) {
+    statusEl.textContent = `Copied for MS Word! (${hFont} ${hSize}pt + ${eFont} ${eSize}pt). Press Ctrl+V in MS Word.`;
+    const orig = btn.textContent;
+    btn.textContent = "✓ Copied!";
+    setTimeout(() => { btn.textContent = orig; }, 1600);
+  } else {
+    statusEl.textContent = "Clipboard blocked by browser. Please use 'Download .docx'.";
+  }
+});
+
+document.getElementById("btnDownloadDocx").addEventListener("click", async () => {
+  statusEl.textContent = "Generating native .docx...";
+  try {
+    const { generateDocxBlob } = await import("./core/docx-exporter.js");
+    const [hFont, eFont, hSize, eSize] = getOpts();
+    const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+    const blob = await generateDocxBlob({
+      blocks: currentBlocks,
+      hFont,
+      eFont,
+      hSize,
+      eSize,
+      hdrHtml: hdr,
+      ftrHtml: ftr,
+      kramankText: krm,
+      dinankText: dnk,
+      logoDataUrl: logo,
+      logoWidth: logoW,
+      refOpts,
+      marginsMm: getPageMarginsMm()
+    });
+    const filename = suggestFilename(inputEl.innerText || "", ".docx");
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    statusEl.textContent = `Downloaded ${filename} (native .docx).`;
+  } catch (err) {
+    statusEl.textContent = `DOCX export error: ${err.message}`;
+    alert(`Could not generate .docx:\n${err.message}`);
+  }
+});
+
+document.getElementById("btnDownloadDoc").addEventListener("click", () => {
+  const [hFont, eFont, hSize, eSize] = getOpts();
+  const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+  const bodyHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, false, refOpts);
+  let { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdr, ftr, logo, logoW);
+  const m = getPageMarginsMm();
+
+  const logoCidUrl = "file:///C:/uni2devlys-logo.png";
+  const hfCidUrl = "file:///C:/uni2devlys-hf.htm";
+  if (logo && headerHtml) {
+    headerHtml = headerHtml.split(logo).join(logoCidUrl);
+  }
+
+  const hasHf = Boolean(headerHtml || footerHtml);
+  const topMargin = headerHtml ? `${Math.max(m.top, 36)}mm` : `${m.top}mm`;
+  const botMargin = footerHtml ? `${Math.max(m.bottom, 22)}mm` : `${m.bottom}mm`;
+  const pageRefs =
+    (headerHtml ? `mso-header: url("${hfCidUrl}") h1; ` : "") +
+    (footerHtml ? `mso-footer: url("${hfCidUrl}") f1;` : "");
+
+  const docHtml =
+    `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">` +
+    `<head><meta charset="utf-8"><title>Converted Document</title>` +
+    `<style>@page Section1 { size: 210mm 297mm; margin: ${topMargin} ${m.right}mm ${botMargin} ${m.left}mm; mso-header-margin: 8mm; mso-footer-margin: 8mm; ${pageRefs} } div.Section1 { page: Section1; }</style>` +
+    `</head><body><div class="Section1">${bodyHtml}</div></body></html>`;
+
+  const filename = suggestFilename(inputEl.innerText || "", ".doc");
+  let blob;
+  if (hasHf || (logo && logo.includes(","))) {
+    const boundary = "----=_NextPart_Uni2DevLys_001";
+    let mhtml =
+      `MIME-Version: 1.0\r\n` +
+      `Content-Type: multipart/related; boundary="${boundary}"\r\n\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Type: text/html; charset="utf-8"\r\n` +
+      `Content-Transfer-Encoding: 8bit\r\n\r\n` +
+      `${docHtml}\r\n\r\n`;
+
+    if (hasHf) {
+      const hfDoc =
+        `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">` +
+        `<head><meta charset="utf-8"></head><body>` +
+        (headerHtml ? `<div style="mso-element:header" id="h1">${headerHtml}</div>` : "") +
+        (footerHtml ? `<div style="mso-element:footer" id="f1">${footerHtml}</div>` : "") +
+        `</body></html>`;
+      mhtml +=
+        `--${boundary}\r\n` +
+        `Content-Location: ${hfCidUrl}\r\n` +
+        `Content-Type: text/html; charset="utf-8"\r\n` +
+        `Content-Transfer-Encoding: 8bit\r\n\r\n` +
+        `${hfDoc}\r\n\r\n`;
+    }
+
+    if (logo && logo.includes(",")) {
+      const mimeMatch = /^data:([^;]+);base64,/.exec(logo);
+      const imgMime = mimeMatch ? mimeMatch[1] : "image/png";
+      const imgB64 = logo.split(",")[1] || "";
+      mhtml +=
+        `--${boundary}\r\n` +
+        `Content-Location: ${logoCidUrl}\r\n` +
+        `Content-Transfer-Encoding: base64\r\n` +
+        `Content-Type: ${imgMime}\r\n\r\n` +
+        `${imgB64}\r\n\r\n`;
+    }
+
+    mhtml += `--${boundary}--\r\n`;
+    blob = new Blob([mhtml], { type: "application/msword" });
+  } else {
+    blob = new Blob(["\ufeff", docHtml], { type: "application/msword" });
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+  statusEl.textContent = `Downloaded ${filename}.`;
+});
+
+// ---- Templates & Snippets (Built-in + Custom IndexedDB) ----
+const templateSelectEl = document.getElementById("templateSelect");
+
+async function refreshTemplatesDropdown() {
+  const customs = await listCustomTemplates();
+  templateSelectEl.innerHTML = `<option value="">+ Letter Template...</option>`;
+
+  const builtInGroup = document.createElement("optgroup");
+  builtInGroup.label = "Built-in Templates";
+  [
+    ["office_order", "कार्यालय आदेश (Office Order)"],
+    ["official_letter", "विभागीय पत्र (Official Letter)"],
+    ["circular", "परिपत्र / निर्देश (Circular)"],
+    ["meeting_notice", "बैठक सूचना (Meeting Notice)"],
+    ["memo", "ज्ञापन / स्पष्टीकरण (Memo)"]
+  ].forEach(([val, lbl]) => {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = lbl;
+    builtInGroup.appendChild(opt);
+  });
+  templateSelectEl.appendChild(builtInGroup);
+
+  if (customs.length) {
+    const customGroup = document.createElement("optgroup");
+    customGroup.label = "My Custom Templates";
+    customs.forEach(t => {
+      const opt = document.createElement("option");
+      opt.value = `custom:${t.id}`;
+      opt.textContent = `★ ${t.name}`;
+      customGroup.appendChild(opt);
+    });
+    templateSelectEl.appendChild(customGroup);
+  }
+
+  const manageGroup = document.createElement("optgroup");
+  manageGroup.label = "Manage Templates";
+  [
+    ["__save_custom__", "+ Save Current as Template..."],
+    ...(customs.length ? [["__rename_custom__", "✎ Rename Custom Template..."], ["__delete_custom__", "🗑 Delete Custom Template..."]] : [])
+  ].forEach(([val, lbl]) => {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = lbl;
+    manageGroup.appendChild(opt);
+  });
+  templateSelectEl.appendChild(manageGroup);
+}
+
+templateSelectEl.addEventListener("change", async (e) => {
+  const key = e.target.value;
+  e.target.value = "";
+  if (!key) return;
+
+  if (key === "__save_custom__") {
+    const html = inputEl.innerHTML;
+    if (!inputEl.innerText.trim()) {
+      alert("Write or paste some content first before saving as a template.");
+      return;
+    }
+    const name = prompt("Enter custom template name:");
+    if (!name || !name.trim()) return;
+    await saveCustomTemplate({ id: `tpl_${Date.now()}`, name: name.trim(), html });
+    await refreshTemplatesDropdown();
+    statusEl.textContent = `Saved custom template "${name.trim()}" in IndexedDB.`;
+    return;
+  }
+
+  if (key === "__rename_custom__") {
+    const customs = await listCustomTemplates();
+    const choice = prompt("Enter the exact name (or number 1-" + customs.length + ") of template to rename:\n" + customs.map((c, i) => `${i + 1}. ${c.name}`).join("\n"));
+    if (!choice) return;
+    const idx = parseInt(choice, 10) - 1;
+    const target = (!isNaN(idx) && customs[idx]) ? customs[idx] : customs.find(c => c.name.toLowerCase() === choice.trim().toLowerCase());
+    if (!target) { alert("Template not found."); return; }
+    const newName = prompt("New template name:", target.name);
+    if (!newName || !newName.trim()) return;
+    await saveCustomTemplate({ ...target, name: newName.trim() });
+    await refreshTemplatesDropdown();
+    statusEl.textContent = `Renamed template to "${newName.trim()}".`;
+    return;
+  }
+
+  if (key === "__delete_custom__") {
+    const customs = await listCustomTemplates();
+    const choice = prompt("Enter the exact name (or number 1-" + customs.length + ") of template to delete:\n" + customs.map((c, i) => `${i + 1}. ${c.name}`).join("\n"));
+    if (!choice) return;
+    const idx = parseInt(choice, 10) - 1;
+    const target = (!isNaN(idx) && customs[idx]) ? customs[idx] : customs.find(c => c.name.toLowerCase() === choice.trim().toLowerCase());
+    if (!target) { alert("Template not found."); return; }
+    if (!confirm(`Delete custom template "${target.name}"?`)) return;
+    await deleteCustomTemplate(target.id);
+    await refreshTemplatesDropdown();
+    statusEl.textContent = `Deleted custom template "${target.name}".`;
+    return;
+  }
+
+  if (key.startsWith("custom:")) {
+    const id = key.slice(7);
+    const customs = await listCustomTemplates();
+    const found = customs.find(c => c.id === id);
+    if (found) {
+      activeDraftId = null;
+      inputEl.innerHTML = found.html;
+      recompute();
+      statusEl.textContent = `Loaded custom template: ${found.name}`;
+    }
+    return;
+  }
+
+  if (LETTER_TEMPLATES[key]) {
+    activeDraftId = null;
+    setEditorFromMarkdown(LETTER_TEMPLATES[key]);
+    statusEl.textContent = `Loaded built-in template.`;
+  }
+});
+
+// ---- Undo / Redo ----
+document.getElementById("fmtUndo").addEventListener("click", () => { inputEl.focus(); document.execCommand("undo"); recompute(); });
+document.getElementById("fmtRedo").addEventListener("click", () => { inputEl.focus(); document.execCommand("redo"); recompute(); });
+
+// ---- Find & Replace ----
+function toggleFindBar(show) {
+  findBarEl.style.display = show ? "flex" : "none";
+  if (show) findInputEl.focus();
+}
+document.getElementById("fmtFind").addEventListener("click", () => toggleFindBar(findBarEl.style.display === "none"));
+document.getElementById("btnCloseFind").addEventListener("click", () => toggleFindBar(false));
+document.getElementById("btnReplaceOne").addEventListener("click", () => {
+  const q = findInputEl.value;
+  if (!q) return;
+  if (window.find(q, false, false, true)) {
+    document.execCommand("insertText", false, replaceInputEl.value);
+    recompute();
+  }
+});
+document.getElementById("btnReplaceAll").addEventListener("click", () => {
+  const q = findInputEl.value;
+  if (!q) return;
+  inputEl.focus();
+  let count = 0;
+  while (window.find(q, false, false, true)) {
+    document.execCommand("insertText", false, replaceInputEl.value);
+    count++;
+    if (count > 500) break;
+  }
+  recompute();
+  statusEl.textContent = `Replaced ${count} occurrence(s).`;
+});
+
+// ---- WYSIWYG Formatting Toolbar ----
+function execFmt(cmd, val = null) {
+  inputEl.focus();
+  document.execCommand(cmd, false, val);
+  recompute();
+}
+
+function applyStyleToSelection(styleProp, styleVal) {
+  inputEl.focus();
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  if (range.collapsed) {
+    const sp = document.createElement("span");
+    sp.style[styleProp] = styleVal;
+    sp.appendChild(document.createTextNode("\u200B"));
+    range.insertNode(sp);
+    range.setStart(sp.firstChild, 1);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } else {
+    const sp = document.createElement("span");
+    sp.style[styleProp] = styleVal;
+    try {
+      sp.appendChild(range.extractContents());
+      range.insertNode(sp);
+      range.selectNodeContents(sp);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch (_) {}
+  }
+  recompute();
+}
+
+document.getElementById("selFontSelect").addEventListener("change", (e) => {
+  if (e.target.value) applyStyleToSelection("fontFamily", `'${e.target.value}'`);
+  e.target.value = "";
+});
+document.getElementById("selSizeSelect").addEventListener("change", (e) => {
+  if (e.target.value) applyStyleToSelection("fontSize", e.target.value);
+  e.target.value = "";
+});
+document.getElementById("fmtBold").addEventListener("click", () => execFmt("bold"));
+document.getElementById("fmtItalic").addEventListener("click", () => execFmt("italic"));
+document.getElementById("fmtUnderline").addEventListener("click", () => execFmt("underline"));
+document.getElementById("fmtForeColor")?.addEventListener("input", (e) => execFmt("foreColor", e.target.value));
+document.getElementById("fmtBackColor")?.addEventListener("input", (e) => execFmt("hiliteColor", e.target.value));
+document.getElementById("fmtClearFmt").addEventListener("click", () => execFmt("removeFormat"));
+document.getElementById("fmtOl").addEventListener("click", () => execFmt("insertOrderedList"));
+document.getElementById("fmtUl").addEventListener("click", () => execFmt("insertUnorderedList"));
+document.getElementById("fmtTable").addEventListener("click", () => {
+  execFmt("insertHTML", "<table><tr><th>क्र.सं.</th><th>विवरण</th><th>टिप्पणी</th></tr><tr><td>1.</td><td>&nbsp;</td><td>&nbsp;</td></tr><tr><td>2.</td><td>&nbsp;</td><td>&nbsp;</td></tr></table><p><br/></p>");
+});
+document.getElementById("fmtLinesToTable").addEventListener("click", () => {
+  const sel = window.getSelection();
+  const selectedText = sel ? sel.toString() : "";
+  const rawLines = selectedText.replace(/\r\n/g, "\n").split("\n").map(l => l.trim()).filter(Boolean);
+  // Expand pure space-separated number lines (e.g. "1 2" from Google Lens OCR) into separate cells
+  let lines = [];
+  rawLines.forEach(ln => {
+    if (/^\d+(?:\s+\d+)+$/.test(ln)) lines.push(...ln.split(/\s+/));
+    else lines.push(ln);
+  });
+  if (lines.length < 2) {
+    alert("Select the pasted table lines first (e.g. from Google Lens), then click ⊞→Table.");
+    return;
+  }
+  const colsStr = prompt(`How many columns should this table have? (${lines.length} items selected)`, String(Math.min(7, lines.length)));
+  const cols = parseInt(colsStr, 10);
+  if (!cols || cols < 1) return;
+
+  // Detect scattered column serial numbers (1..cols) from Google Lens OCR after the header row
+  const headers = lines.slice(0, cols);
+  let bodyItems = lines.slice(cols);
+  const standaloneNums = new Set(
+    bodyItems.filter(it => /^\d+$/.test(it) && parseInt(it, 10) >= 1 && parseInt(it, 10) <= cols)
+  );
+  let insertColNumRow = false;
+  if (cols >= 3 && standaloneNums.size >= Math.min(3, cols - 1)) {
+    if (confirm(`Detected scattered column numbers (1..${cols}) from OCR.\nOrganize them into a clean 1..${cols} row below the headers?`)) {
+      insertColNumRow = true;
+      const seenColNums = new Set();
+      const cleanedBody = [];
+      for (const it of bodyItems) {
+        if (/^\d+$/.test(it)) {
+          const num = parseInt(it, 10);
+          if (num >= 1 && num <= cols && !seenColNums.has(num)) {
+            seenColNums.add(num);
+            continue;
+          }
+        }
+        const mLead = /^(\d+)\s+(\S.*)$/.exec(it);
+        if (mLead) {
+          cleanedBody.push(mLead[1], mLead[2]);
+          continue;
+        }
+        cleanedBody.push(it);
+      }
+      bodyItems = cleanedBody;
+    }
+  }
+
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let rowsHtml = `<tr>${headers.map(h => `<th>${esc(h) || "&nbsp;"}</th>`).join("")}</tr>`;
+  if (insertColNumRow) {
+    rowsHtml += `<tr>${Array.from({ length: cols }, (_, idx) => `<td style="text-align:center;"><b>${idx + 1}</b></td>`).join("")}</tr>`;
+  }
+  for (let i = 0; i < bodyItems.length; i += cols) {
+    let cells = "";
+    for (let c = 0; c < cols; c++) {
+      cells += `<td>${esc(bodyItems[i + c] || "") || "&nbsp;"}</td>`;
+    }
+    rowsHtml += `<tr>${cells}</tr>`;
+  }
+  execFmt("insertHTML", `<table>${rowsHtml}</table><p><br/></p>`);
+  statusEl.textContent = `Converted lines into a ${cols}-column table.`;
+});
+document.getElementById("fmtHr").addEventListener("click", () => execFmt("insertHorizontalRule"));
+document.getElementById("fmtAlignLeft").addEventListener("click", () => execFmt("justifyLeft"));
+document.getElementById("fmtAlignCenter").addEventListener("click", () => execFmt("justifyCenter"));
+document.getElementById("fmtAlignRight").addEventListener("click", () => execFmt("justifyRight"));
+document.getElementById("fmtAlignJustify").addEventListener("click", () => execFmt("justifyFull"));
+
+document.getElementById("snippetSelect").addEventListener("change", (e) => {
+  const key = e.target.value;
+  if (key && SNIPPETS[key] !== undefined) {
+    let val = SNIPPETS[key];
+    if (key === "danda" && currentTypingMode === "devlys") val = "A";
+    execFmt("insertHTML", val);
+  }
+  e.target.value = "";
+});
+
+// ---- Typing Modes & Keyboard Shortcuts ----
+function applyEditorFontSize() {
+  const edSize = parseInt(editorSizeEl.value, 10) || 14;
+  inputEl.style.fontSize = `${edSize}px`;
+}
+applyEditorFontSize();
+editorSizeEl.addEventListener("input", () => applyEditorFontSize());
+editorSizeEl.addEventListener("change", () => applyEditorFontSize());
+
+function isCursorInFont(fontSubstr) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return false;
+  let node = sel.getRangeAt(0).startContainer;
+  while (node && node !== inputEl) {
+    if (node.nodeType === 1 && node.style && node.style.fontFamily) {
+      return node.style.fontFamily.toLowerCase().includes(fontSubstr);
+    }
+    node = node.parentNode;
+  }
+  return false;
+}
+
+function setTypingMode(mode) {
+  currentTypingMode = mode;
+  modeBtns.forEach(b => b.classList.toggle("btn-mode-active", b.dataset.mode === mode));
+  const [hFont, eFont] = getOpts();
+  if (mode === "devlys") {
+    applyStyleToSelection("fontFamily", `'${hFont}'`);
+    statusEl.textContent = `DevLys Typing ON (${hFont}): only new text you type at cursor uses ${hFont}.`;
+  } else if (mode === "english") {
+    applyStyleToSelection("fontFamily", `'${eFont}'`);
+    statusEl.textContent = `English Typing ON (${eFont}): only new text you type at cursor uses ${eFont}.`;
+  } else {
+    if (isCursorInFont("devlys") || isCursorInFont("kruti") || isCursorInFont("times") || isCursorInFont("calibri") || isCursorInFont("arial")) {
+      applyStyleToSelection("fontFamily", '"Segoe UI", sans-serif');
+    }
+    statusEl.textContent = "Auto Mode: converts Unicode Hindi -> DevLys 010, keeps English -> Times New Roman.";
+  }
+  recompute(true);
+}
+
+modeBtns.forEach(btn => btn.addEventListener("click", () => {
+  setTypingMode(btn.dataset.mode);
+  inputEl.focus();
+}));
+
+function getLastNonSpaceCharBeforeCaret() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return "";
+  const range = sel.getRangeAt(0);
+  const startNode = range.startContainer;
+  const el = startNode.nodeType === 1 ? startNode : startNode.parentElement;
+  const block = el ? el.closest("p, li, td, th, h1, h2, h3, h4, h5, h6, div") : inputEl;
+  const root = block && inputEl.contains(block) ? block : inputEl;
+
+  const preRange = document.createRange();
+  preRange.selectNodeContents(root);
+  preRange.setEnd(range.startContainer, range.startOffset);
+  const txt = preRange.toString().replace(/\u200B/g, "");
+  const m = /([\u0900-\u097FA-Za-z])[\d\s.,:/\-()]*$/.exec(txt);
+  return m ? m[1] : "";
+}
+
+function insertTextWithFont(text, fontFamily) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  const sp = document.createElement("span");
+  sp.style.fontFamily = `'${fontFamily}'`;
+
+  // Preserve bold/italic/underline/size from cursor's current element or immediately preceding sibling
+  const curEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+  const prevEl = curEl === inputEl ? null : (curEl?.previousElementSibling || curEl);
+  const refEl = (curEl && curEl !== inputEl && inputEl.contains(curEl)) ? curEl : prevEl;
+  if (refEl && refEl !== inputEl) {
+    const cs = window.getComputedStyle(refEl);
+    if (parseInt(cs.fontWeight, 10) >= 600 || cs.fontWeight === "bold") sp.style.fontWeight = "bold";
+    if (cs.fontStyle === "italic") sp.style.fontStyle = "italic";
+    if ((cs.textDecorationLine || "").includes("underline")) sp.style.textDecoration = "underline";
+  }
+
+  const tn = document.createTextNode(text);
+  sp.appendChild(tn);
+  range.insertNode(sp);
+  range.setStart(tn, tn.length);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  recompute();
+  return true;
+}
+
+inputEl.addEventListener("beforeinput", (e) => {
+  if (e.inputType === "insertText" && e.data) {
+    const [hFont, eFont] = getOpts();
+    if (currentTypingMode === "devlys" && !isCursorInFont("devlys") && !isCursorInFont("kruti")) {
+      e.preventDefault();
+      insertTextWithFont(e.data, hFont);
+    } else if (currentTypingMode === "english" && !isCursorInFont("times") && !isCursorInFont("arial") && !isCursorInFont("calibri")) {
+      e.preventDefault();
+      insertTextWithFont(e.data, eFont);
+    } else if (currentTypingMode === "auto" && !/[\u0900-\u097F]/.test(e.data)) {
+      if (!isCursorInFont("devlys") && !isCursorInFont("kruti") && !isCursorInFont("times") && !isCursorInFont("arial") && !isCursorInFont("calibri")) {
+        const prevCh = getLastNonSpaceCharBeforeCaret();
+        if (/[\u0900-\u097F]/.test(prevCh)) {
+          e.preventDefault();
+          insertTextWithFont(e.data, hFont);
+        } else if (/[A-Za-z]/.test(prevCh)) {
+          e.preventDefault();
+          insertTextWithFont(e.data, eFont);
+        }
+      }
+    }
+  }
+});
+
+inputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const sel = window.getSelection();
+    const inList = sel && sel.rangeCount && sel.getRangeAt(0).startContainer.parentElement?.closest("li");
+    if (e.shiftKey) document.execCommand("outdent", false, null);
+    else if (inList) document.execCommand("indent", false, null);
+    else document.execCommand("insertText", false, "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0");
+    recompute();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey) {
+    const k = e.key.toLowerCase();
+    if (k === "b") { e.preventDefault(); execFmt("bold"); return; }
+    if (k === "i") { e.preventDefault(); execFmt("italic"); return; }
+    if (k === "u") { e.preventDefault(); execFmt("underline"); return; }
+    if (k === "l") { e.preventDefault(); execFmt("justifyLeft"); return; }
+    if (k === "e" && e.shiftKey) {
+      e.preventDefault();
+      setTypingMode(currentTypingMode === "english" ? "auto" : "english");
+      return;
+    }
+    if (k === "e") { e.preventDefault(); execFmt("justifyCenter"); return; }
+    if (k === "r") { e.preventDefault(); execFmt("justifyRight"); return; }
+    if (k === "j") { e.preventDefault(); execFmt("justifyFull"); return; }
+    if (k === "h") { e.preventDefault(); toggleFindBar(true); return; }
+    if (k === "s") { e.preventDefault(); document.getElementById("btnSaveDraft").click(); return; }
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); document.execCommand("undo"); recompute(); return; }
+    if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); document.execCommand("redo"); recompute(); return; }
+    if (k === "d") {
+      e.preventDefault();
+      const order = ["auto", "devlys", "english"];
+      const next = order[(order.indexOf(currentTypingMode) + 1) % order.length];
+      setTypingMode(next);
+      return;
+    }
+  }
+});
+
+// ---- Saved Drafts (Smart Update / Create in IndexedDB) ----
+document.getElementById("btnSaveDraft").addEventListener("click", async () => {
+  const txt = (inputEl.innerText || "").trim();
+  if (!txt) return;
+  const title = suggestFilename(txt, "").replace(/_\d{4}-\d{2}-\d{2}$/, "").replace(/_/g, " ").slice(0, 34) || "Untitled Draft";
+  if (!activeDraftId) activeDraftId = `draft_${Date.now()}`;
+  await saveDraft({
+    id: activeDraftId,
+    title,
+    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    updatedAt: Date.now(),
+    html: inputEl.innerHTML,
+    content: txt
+  });
+  await refreshDraftsDropdown();
+  statusEl.textContent = `Saved draft "${title}" in IndexedDB.`;
+});
+
+draftsSelectEl.addEventListener("change", async (e) => {
+  const id = e.target.value;
+  const drafts = await listDrafts();
+  const found = drafts.find(d => d.id === id);
+  if (found) {
+    activeDraftId = found.id;
+    if (found.html) {
+      inputEl.innerHTML = found.html;
+      recompute();
+    } else {
+      setEditorFromMarkdown(found.content || "");
+    }
+    statusEl.textContent = `Loaded draft: ${found.title}`;
+  }
+  e.target.value = "";
+});
+
+document.getElementById("btnRenameDraft").addEventListener("click", async () => {
+  const drafts = await listDrafts();
+  const found = activeDraftId ? drafts.find(d => d.id === activeDraftId) : null;
+  if (!found) {
+    alert("Load or save a draft first to rename it.");
+    return;
+  }
+  const newTitle = prompt("Rename draft:", found.title);
+  if (!newTitle || !newTitle.trim()) return;
+  await saveDraft({ ...found, title: newTitle.trim(), updatedAt: Date.now() });
+  await refreshDraftsDropdown();
+  statusEl.textContent = `Renamed draft to "${newTitle.trim()}".`;
+});
+
+document.getElementById("btnDeleteDraft").addEventListener("click", async () => {
+  const drafts = await listDrafts();
+  const found = activeDraftId ? drafts.find(d => d.id === activeDraftId) : null;
+  if (!found) {
+    alert("Load or save a draft first to delete it.");
+    return;
+  }
+  if (!confirm(`Delete saved draft "${found.title}"?`)) return;
+  await deleteDraft(found.id);
+  activeDraftId = null;
+  await refreshDraftsDropdown();
+  statusEl.textContent = `Deleted draft "${found.title}".`;
+});
+
+// ---- Print / Save as PDF ----
+document.getElementById("btnPrintPdf").addEventListener("click", () => {
+  window.print();
+});
+
+// ---- Bootstrap IndexedDB & Active Document ----
+async function bootstrap() {
+  await initStorageAndMigrate();
+  activeProfileId = await getActiveProfileId();
+  const prof = await getProfile(activeProfileId);
+  applyProfileToUi(prof);
+  await refreshProfilesDropdown();
+  await refreshTemplatesDropdown();
+  await refreshDraftsDropdown();
+
+  const activeDoc = await getActiveDoc();
+  if (activeDoc && activeDoc.html && activeDoc.html.trim()) {
+    activeDraftId = activeDoc.draftId || null;
+    inputEl.innerHTML = activeDoc.html;
+    recompute(true);
+    statusEl.textContent = "Restored your last auto-saved document locally.";
+  } else {
+    setEditorFromMarkdown(DUMMY_SAMPLE);
+  }
+  refreshFontWarning();
+  initAdSense();
+}
+
+/**
+ * Loads Google AdSense only in production builds when configured and online.
+ * Keeps localhost development and offline PWA mode completely ad-free.
+ */
+function initAdSense() {
+  const slotEl = document.getElementById("adBannerSlot");
+  const isPreview = new URLSearchParams(window.location.search).has("previewAd");
+  if (isPreview && slotEl) {
+    slotEl.style.display = "flex";
+    slotEl.innerHTML = `<div style="width:100%;max-width:728px;height:78px;border:1.5px dashed #94a3b8;border-radius:6px;background:#ffffff;display:flex;align-items:center;justify-content:center;gap:8px;color:#475569;font-size:12.5px;font-weight:600;">📢 Google AdSense Banner Slot Preview (728 × 90 Responsive)</div>`;
+    return;
+  }
+
+  const client = import.meta.env.VITE_ADSENSE_CLIENT;
+  if (!import.meta.env.PROD || !client || !navigator.onLine) return;
+
+  const slotId = import.meta.env.VITE_ADSENSE_SLOT_BOTTOM;
+
+  const script = document.createElement("script");
+  script.async = true;
+  script.crossOrigin = "anonymous";
+  script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+  document.head.appendChild(script);
+
+  if (slotEl && slotId) {
+    slotEl.style.display = "flex";
+    const ins = document.createElement("ins");
+    ins.className = "adsbygoogle";
+    ins.style.display = "inline-block";
+    ins.style.width = "100%";
+    ins.style.maxWidth = "728px";
+    ins.style.height = "90px";
+    ins.setAttribute("data-ad-client", client);
+    ins.setAttribute("data-ad-slot", slotId);
+    slotEl.appendChild(ins);
+    try {
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    } catch {
+      slotEl.style.display = "none";
+    }
+  }
+}
+
+bootstrap();

@@ -1,0 +1,49 @@
+import { describe, it, expect } from "vitest";
+import {
+  parseMarkdownOrPlain,
+  parseRichHtml,
+  blocksToWordHtml,
+  buildHeaderFooterParts,
+  suggestFilename
+} from "../src/core/parser.js";
+
+describe("Markdown & Rich HTML Parsers", () => {
+  it("parses markdown tables, ordered lists, and headings", () => {
+    const md = `# कार्यालय आदेश\n\n1. प्रथम बिंदु\n2. द्वितीय बिंदु\n\n| क्र.सं. | विवरण |\n|---|---|\n| 1 | Test |`;
+    const blocks = parseMarkdownOrPlain(md, "auto");
+    expect(blocks.map(b => b.kind)).toEqual(["heading", "ol_item", "ol_item", "table"]);
+    expect(blocks[3].tableRows).toHaveLength(2);
+    expect(blocks[3].hasHeader).toBe(true);
+  });
+
+  it("renders MS Word HTML with DevLys 010 and Times New Roman mso-* styles", () => {
+    const blocks = parseRichHtml("<p>कार्यालय <b>Office</b></p>", "auto");
+    const html = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(html).toContain("font-family:'DevLys 010'");
+    expect(html).toContain("font-family:'Times New Roman'");
+    expect(html).toContain("font-weight:bold;");
+  });
+
+  it("suggests clean filenames from Subject / दिनांक with date & time (even for DevLys text)", () => {
+    const name = suggestFilename("विषय: वार्षिक समीक्षा बैठक।\nदिनांक: 05.12.2026", ".docx");
+    expect(name).toMatch(/^वार्षिक_समीक्षा_बैठक_05-12-2026_\d{2}-\d{2}\.docx$/);
+    const devName = suggestFilename("dk;kZy; vkns'k\nfnukad: 05.12.2026", ".doc");
+    expect(devName).toMatch(/^कार्यालय_आदेश_05-12-2026_\d{2}-\d{2}\.doc$/);
+  });
+
+  it("handles pasted HTML tables inside Letterpad header/footer without crashing", () => {
+    const hdrTable = "<table><tr><td><p>राजस्थान सरकार</p><p><b>जिला कार्यालय</b></p></td></tr></table>";
+    const { headerHtml, footerHtml } = buildHeaderFooterParts("DevLys 010", "Times New Roman", 14, 12, hdrTable, "<p>E-Mail - test@gov.in</p>");
+    expect(headerHtml).toContain("jktLFkku ljdkj");
+    expect(headerHtml).toContain("</span><br/><span");
+    expect(headerHtml).toContain("ftyk dk;kZy;");
+    expect(footerHtml).toContain("test@gov.in");
+  });
+
+  it("does not right-align paragraphs typed after a multi-line signature block", () => {
+    const html = "<p>(अधिकारी)<br/>अधिकृत अधिकारी<br/>विभाग</p><p>Next normal paragraph</p>";
+    const blocks = parseRichHtml(html, "auto", { autoSig: true });
+    expect(blocks[0].align).toBe("right");
+    expect(blocks[1].align).toBeFalsy();
+  });
+});

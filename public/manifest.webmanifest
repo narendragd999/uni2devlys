@@ -1,0 +1,16 @@
+{
+  "name": "Unicode Hindi to DevLys 010 Converter",
+  "short_name": "Uni2DevLys",
+  "description": "Local-first Unicode Hindi to DevLys 010 & Times New Roman MS Word Web Converter",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

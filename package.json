@@ -1,0 +1,28 @@
+{
+  "name": "uni2devlys",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first Unicode Hindi to DevLys 010 & Times New Roman MS Word Web Converter",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "docx": "^9.16.2",
+    "idb": "^8.0.4",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.8.0",
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "vite": "^6.0.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  }
+}
