@@ -39,7 +39,7 @@ describe("AI Letter Writer", () => {
 
     expect(req.useProxy).toBe(true);
     expect(req.url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
-    expect(req.body.model).toBe("meta/llama-3.2-90b-vision-instruct");
+    expect(req.body.model).toBe("nvidia/nemotron-3.5-super-vl-120b-a12b");
     expect(req.body.messages[1].content[1].image_url.url).toBe("data:image/jpeg;base64,AQID");
   });
 

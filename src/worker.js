@@ -27,19 +27,20 @@ export default {
 
       try {
         const authHeader = request.headers.get("Authorization") || "";
-        const { targetUrl, payload } = await request.json();
+        const { targetUrl, payload, method } = await request.json();
 
         if (!targetUrl || !ALLOWED_AI_HOSTS.some(prefix => targetUrl.startsWith(prefix))) {
           return Response.json({ error: "Target AI endpoint is not in the allowlist." }, { status: 400 });
         }
 
+        const reqMethod = method === "GET" ? "GET" : "POST";
         const upstream = await fetch(targetUrl, {
-          method: "POST",
+          method: reqMethod,
           headers: {
             "Content-Type": "application/json",
             ...(authHeader ? { Authorization: authHeader } : {})
           },
-          body: JSON.stringify(payload)
+          ...(reqMethod === "POST" ? { body: JSON.stringify(payload) } : {})
         });
 
         const text = await upstream.text();

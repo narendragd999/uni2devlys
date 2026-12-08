@@ -17,20 +17,21 @@ function devAiProxyPlugin() {
         try {
           let raw = "";
           for await (const chunk of req) raw += chunk;
-          const { targetUrl, payload } = JSON.parse(raw || "{}");
+          const { targetUrl, payload, method } = JSON.parse(raw || "{}");
           if (!targetUrl || !ALLOWED_AI_HOSTS.some(p => targetUrl.startsWith(p))) {
             res.statusCode = 400;
             res.setHeader("Content-Type", "application/json");
             res.end(JSON.stringify({ error: "Target AI endpoint is not in the allowlist." }));
             return;
           }
+          const reqMethod = method === "GET" ? "GET" : "POST";
           const upstream = await fetch(targetUrl, {
-            method: "POST",
+            method: reqMethod,
             headers: {
               "Content-Type": "application/json",
               ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {})
             },
-            body: JSON.stringify(payload)
+            ...(reqMethod === "POST" ? { body: JSON.stringify(payload) } : {})
           });
           const text = await upstream.text();
           res.statusCode = upstream.status;

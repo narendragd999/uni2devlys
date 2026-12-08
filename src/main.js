@@ -35,7 +35,7 @@ import {
   getAiSettings,
   saveAiSettings
 } from "./core/storage.js";
-import { AI_PROVIDERS, generateLetterWithAI } from "./core/ai-writer.js";
+import { AI_PROVIDERS, fetchAvailableModels, generateLetterWithAI } from "./core/ai-writer.js";
 
 // ---- DOM Elements ----
 const inputEl = document.getElementById("inputEditor");
@@ -1961,6 +1961,8 @@ function initAiAssistant() {
 
   const providerEl = document.getElementById("aiProviderSelect");
   const modelEl = document.getElementById("aiModelSelect");
+  const modelFilterEl = document.getElementById("aiModelFilter");
+  const btnRefreshModels = document.getElementById("btnAiRefreshModels");
   const customUrlWrapEl = document.getElementById("aiCustomUrlWrap");
   const customUrlEl = document.getElementById("aiCustomUrlInput");
   const apiKeyEl = document.getElementById("aiApiKeyInput");
@@ -1980,20 +1982,54 @@ function initAiAssistant() {
 
   let refText = "";
   let refImage = null;
+  let cachedProviderModels = {};
 
-  function populateModels(provider, selectedModel = "") {
-    const cfg = AI_PROVIDERS[provider] || AI_PROVIDERS.gemini;
+  function renderModelOptions(models, selectedModel = "") {
+    const q = (modelFilterEl ? modelFilterEl.value : "").trim().toLowerCase();
+    const filtered = q
+      ? models.filter(m => m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
+      : models;
     modelEl.innerHTML = "";
-    cfg.models.forEach(m => {
+    filtered.forEach(m => {
       const opt = document.createElement("option");
       opt.value = m.id;
       opt.textContent = m.label;
       modelEl.appendChild(opt);
     });
-    if (selectedModel && cfg.models.some(m => m.id === selectedModel)) {
+    if (selectedModel && filtered.some(m => m.id === selectedModel)) {
       modelEl.value = selectedModel;
     }
+  }
+
+  function populateModels(provider, selectedModel = "") {
+    const cfg = AI_PROVIDERS[provider] || AI_PROVIDERS.gemini;
+    const list = cachedProviderModels[provider] || cfg.models;
+    renderModelOptions(list, selectedModel);
     customUrlWrapEl.style.display = provider === "openai_compat" ? "block" : "none";
+  }
+
+  async function loadLiveModels(provider, selectedModel = "") {
+    if (provider === "gemini" && !apiKeyEl.value.trim()) return;
+    try {
+      const live = await fetchAvailableModels(provider, apiKeyEl.value, customUrlEl.value);
+      if (live && live.length) {
+        const cfg = AI_PROVIDERS[provider] || AI_PROVIDERS.nvidia;
+        const featuredIds = new Set(cfg.models.map(m => m.id));
+        const merged = [
+          ...cfg.models,
+          ...live.filter(m => !featuredIds.has(m.id))
+        ];
+        cachedProviderModels[provider] = merged;
+        if (providerEl.value === provider) {
+          renderModelOptions(merged, selectedModel || modelEl.value);
+          statusAiEl.textContent = `Loaded ${merged.length} ${cfg.label} models.`;
+        }
+      }
+    } catch (err) {
+      if (providerEl.value === provider) {
+        statusAiEl.textContent = `Could not refresh models: ${err.message}`;
+      }
+    }
   }
 
   async function persistSettings() {
@@ -2079,12 +2115,28 @@ function initAiAssistant() {
     apiKeyEl.value = saved.apiKey || "";
     customUrlEl.value = saved.customBaseUrl || "";
     rememberEl.checked = typeof saved.rememberKey === "boolean" ? saved.rememberKey : true;
+    if (providerEl.value === "nvidia") loadLiveModels("nvidia", saved.model);
   });
 
   providerEl.addEventListener("change", () => {
+    if (modelFilterEl) modelFilterEl.value = "";
     populateModels(providerEl.value);
     persistSettings();
+    if (providerEl.value === "nvidia" && !cachedProviderModels.nvidia) {
+      loadLiveModels("nvidia");
+    }
   });
+  if (modelFilterEl) {
+    modelFilterEl.addEventListener("input", () => {
+      populateModels(providerEl.value, modelEl.value);
+    });
+  }
+  if (btnRefreshModels) {
+    btnRefreshModels.addEventListener("click", () => {
+      statusAiEl.textContent = "Fetching all available models...";
+      loadLiveModels(providerEl.value, modelEl.value);
+    });
+  }
   modelEl.addEventListener("change", persistSettings);
   rememberEl.addEventListener("change", persistSettings);
   customUrlEl.addEventListener("change", persistSettings);

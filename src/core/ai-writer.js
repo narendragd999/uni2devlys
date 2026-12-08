@@ -14,11 +14,13 @@ export const AI_PROVIDERS = {
   nvidia: {
     label: "NVIDIA NIM",
     endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
-    visionFallback: "meta/llama-3.2-90b-vision-instruct",
+    modelsEndpoint: "https://integrate.api.nvidia.com/v1/models",
+    visionFallback: "nvidia/nemotron-3.5-super-vl-120b-a12b",
     models: [
+      { id: "nvidia/nemotron-3.5-super-vl-120b-a12b", label: "Nemotron 3.5 Super VL 120B (Vision + Text)", vision: true },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra 550B", vision: false },
       { id: "meta/llama-3.3-70b-instruct", label: "Llama 3.3 70B Instruct", vision: false },
       { id: "meta/llama-3.2-90b-vision-instruct", label: "Llama 3.2 90B Vision (Screenshot + Text)", vision: true },
-      { id: "nvidia/llama-3.1-nemotron-70b-instruct", label: "Nemotron 70B Instruct", vision: false },
       { id: "qwen/qwen2.5-72b-instruct", label: "Qwen 2.5 72B Instruct", vision: false }
     ]
   },
@@ -126,7 +128,8 @@ export function buildAiRequest({
   let chosenModel = model || providerCfg.models[0].id;
   if (referenceImage && provider === "nvidia") {
     const modelMeta = providerCfg.models.find(m => m.id === chosenModel);
-    if (modelMeta && !modelMeta.vision) {
+    const looksVision = /vl|vision|multimodal|e2b|e4b|gemma-3/i.test(chosenModel);
+    if ((modelMeta && !modelMeta.vision) || (!modelMeta && !looksVision)) {
       chosenModel = AI_PROVIDERS.nvidia.visionFallback;
     }
   }
@@ -182,6 +185,52 @@ export function parseAiResponse(provider, data) {
   const text = data.choices?.[0]?.message?.content || "";
   if (!text.trim()) throw new Error("AI model returned an empty response.");
   return cleanAiOutput(text);
+}
+
+export async function fetchAvailableModels(provider, apiKey = "", customBaseUrl = "") {
+  if (provider === "gemini") {
+    const key = (apiKey || "").trim();
+    if (!key) return AI_PROVIDERS.gemini.models;
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.models) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    return data.models
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map(m => {
+        const id = (m.name || "").replace(/^models\//, "");
+        return { id, label: m.displayName ? `${m.displayName} (${id})` : id, vision: true };
+      });
+  }
+
+  const providerCfg = AI_PROVIDERS[provider] || AI_PROVIDERS.nvidia;
+  let modelsUrl = providerCfg.modelsEndpoint;
+  if (provider === "openai_compat") {
+    const base = (customBaseUrl || providerCfg.endpoint).trim().replace(/\/chat\/completions\/?$/, "");
+    modelsUrl = `${base}/models`;
+  }
+  if (!modelsUrl) return providerCfg.models;
+
+  const headers = { "Content-Type": "application/json" };
+  if (apiKey && apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
+
+  const res = await fetch("/api/ai-proxy", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ targetUrl: modelsUrl, method: "GET" })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(data?.data)) {
+    throw new Error(data?.error?.message || data?.error || `HTTP ${res.status}`);
+  }
+  return data.data
+    .map(m => m.id)
+    .filter(id => id && !/embed|rerank|guard|safety|retriever|detector|deplot|paligemma|kosmos/i.test(id))
+    .sort((a, b) => a.localeCompare(b))
+    .map(id => ({
+      id,
+      label: /vl|vision|multimodal|e2b|e4b|gemma-3/i.test(id) ? `${id} (Vision)` : id,
+      vision: /vl|vision|multimodal|e2b|e4b|gemma-3/i.test(id)
+    }));
 }
 
 export async function generateLetterWithAI(opts) {
