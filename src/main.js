@@ -656,27 +656,41 @@ function setupHfToolbar(barEl, targetEl) {
   const lhOpts = ["1.0", "1.15", "1.25", "1.35", "1.5", "1.8", "2.0"]
     .map(l => `<option value="${l}"${l === "1.25" ? " selected" : ""}>LH: ${l}</option>`).join("");
   barEl.innerHTML =
-    `<button type="button" class="hf-fmt-btn" data-cmd="undo" title="Undo">↶</button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="redo" title="Redo">↷</button>` +
-    `<select data-role="font" title="Font Family" style="font-size:12px;padding:2px 4px;">` +
-      `<option value="">Font...</option>` +
-      `<option value="DevLys 010">DevLys 010</option>` +
-      `<option value="Kruti Dev 010">Kruti Dev 010</option>` +
-      `<option value="Times New Roman">Times New Roman</option>` +
-      `<option value="Calibri">Calibri</option>` +
-      `<option value="Arial">Arial</option>` +
-    `</select>` +
-    `<select data-role="size" title="Font Size" style="font-size:12px;padding:2px 4px;"><option value="">Size...</option>${sizeOpts}</select>` +
-    `<select data-role="lh" title="Line Height" style="font-size:12px;padding:2px 4px;">${lhOpts}</select>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="bold" title="Bold"><b>B</b></button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="italic" title="Italic"><i>I</i></button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="underline" title="Underline"><u>U</u></button>` +
-    `<input type="color" data-role="color" value="#000000" title="Text Color" style="width:24px;height:22px;padding:0;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;" />` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="removeFormat" title="Clear Formatting">Tx</button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="justifyLeft" title="Align Left">⫦</button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="justifyCenter" title="Align Center">⫩</button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="justifyRight" title="Align Right">⫧</button>` +
-    `<button type="button" class="hf-fmt-btn" data-cmd="justifyFull" title="Justify">☰</button>`;
+    `<div class="ribbon-group" title="History">` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="undo" title="Undo (Ctrl+Z)">↩</button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="redo" title="Redo (Ctrl+Y)">↪</button>` +
+    `</div>` +
+    `<div class="ribbon-group" title="Font Style">` +
+      `<select data-role="font" title="Font Family" style="font-size:12px;padding:2px 4px;max-width:110px;">` +
+        `<option value="">Font...</option>` +
+        `<option value="DevLys 010">DevLys 010</option>` +
+        `<option value="Kruti Dev 010">Kruti Dev 010</option>` +
+        `<option value="Times New Roman">Times New Roman</option>` +
+        `<option value="Calibri">Calibri</option>` +
+        `<option value="Arial">Arial</option>` +
+        `<option value="Segoe UI">Segoe UI</option>` +
+      `</select>` +
+      `<select data-role="size" title="Font Size" style="font-size:12px;padding:2px 4px;"><option value="">Size...</option>${sizeOpts}</select>` +
+      `<select data-role="lh" title="Line Height" style="font-size:12px;padding:2px 4px;">${lhOpts}</select>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>` +
+      `<input type="color" data-role="color" value="#000000" title="Text Color" style="width:24px;height:24px;padding:1px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff;" />` +
+      `<input type="color" data-role="bgcolor" value="#fef08a" title="Highlight / Background Color" style="width:24px;height:24px;padding:1px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff;" />` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="removeFormat" title="Clear Formatting">Tx</button>` +
+    `</div>` +
+    `<div class="ribbon-group" title="Alignment">` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="justifyLeft" title="Align Left">⫦</button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="justifyCenter" title="Align Center">⫩</button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="justifyRight" title="Align Right">⫧</button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="justifyFull" title="Justify">☰</button>` +
+    `</div>` +
+    `<div class="ribbon-group" title="Lists & Insert">` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="insertOrderedList" title="Numbered List">1.</button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="insertUnorderedList" title="Bullet List">•</button>` +
+      `<button type="button" data-role="table" title="Insert Table">⊞ Table</button>` +
+      `<button type="button" class="hf-fmt-btn" data-cmd="insertHorizontalRule" title="Insert Divider Line">―</button>` +
+    `</div>`;
 
   barEl.querySelectorAll(".hf-fmt-btn").forEach(b => {
     b.addEventListener("mousedown", (e) => e.preventDefault());
@@ -685,6 +699,13 @@ function setupHfToolbar(barEl, targetEl) {
       document.execCommand(b.dataset.cmd, false, null);
       saveTemplateAndRecompute(false);
     });
+  });
+  const tblBtn = barEl.querySelector('button[data-role="table"]');
+  tblBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  tblBtn.addEventListener("click", () => {
+    targetEl.focus();
+    document.execCommand("insertHTML", false, "<table><tr><td>&nbsp;</td><td>&nbsp;</td></tr></table>");
+    saveTemplateAndRecompute(false);
   });
   barEl.querySelector('select[data-role="font"]').addEventListener("change", (e) => {
     if (e.target.value) applyStyleToHfSelection(targetEl, "fontFamily", `'${e.target.value}'`);
@@ -704,6 +725,12 @@ function setupHfToolbar(barEl, targetEl) {
     targetEl.focus();
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, e.target.value);
+    saveTemplateAndRecompute(false);
+  });
+  barEl.querySelector('input[data-role="bgcolor"]').addEventListener("input", (e) => {
+    targetEl.focus();
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand("hiliteColor", false, e.target.value);
     saveTemplateAndRecompute(false);
   });
 }
