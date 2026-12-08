@@ -605,37 +605,143 @@ export function reflowPdfLines(rawText) {
   return out.join("\n\n");
 }
 
+const DEVANAGARI_CONSONANTS = {
+  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+  "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+  "य": "y", "र": "r", "ल": "l", "व": "v",
+  "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+  "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "r", "ढ़": "rh", "फ़": "f"
+};
+const DEVANAGARI_VOWELS = {
+  "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo",
+  "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au"
+};
+const DEVANAGARI_MATRAS = {
+  "ा": "a", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo",
+  "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au"
+};
+const SMART_DOC_KEYWORDS = [
+  [/कार्यालय\s*ज्ञापन/i, "Office_Memo"],
+  [/कार्यालय\s*आदेश/i, "Office_Order"],
+  [/कारण\s*बताओ/i, "Show_Cause"],
+  [/स्पष्टीकरण/i, "Clarification"],
+  [/स्थाईकरण|वेतन\s*निर्धारण/i, "Pay_Fixation"],
+  [/कार्यग्रहण/i, "Joining_Report"],
+  [/कार्यमुक्त/i, "Relieving_Order"],
+  [/अवकाश/i, "Leave_Application"],
+  [/प्रार्थना\s*पत्र|आवेदन/i, "Application"],
+  [/परिपत्र/i, "Circular"],
+  [/अधिसूचना/i, "Notification"],
+  [/निविदा/i, "Tender_Notice"],
+  [/बैठक|कार्यवृत्त/i, "Meeting_Minutes"],
+  [/भुगतान|बिल/i, "Payment_Bill"],
+  [/स्थानांतरण|पदस्थापन/i, "Transfer_Order"],
+  [/प्रमाण\s*पत्र/i, "Certificate"],
+  [/शिकायत/i, "Complaint"],
+  [/अनुशंसा/i, "Recommendation"]
+];
+
+function transliterateDevanagariWord(word) {
+  let out = "";
+  const chars = [...word];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const next = chars[i + 1] || "";
+    if (DEVANAGARI_VOWELS[ch]) {
+      out += DEVANAGARI_VOWELS[ch];
+    } else if (DEVANAGARI_CONSONANTS[ch]) {
+      out += DEVANAGARI_CONSONANTS[ch];
+      if (next === "्") {
+        i++;
+      } else if (DEVANAGARI_MATRAS[next]) {
+        out += DEVANAGARI_MATRAS[next];
+        i++;
+      } else if (next && (DEVANAGARI_CONSONANTS[next] || next === "ं" || next === "ः" || next === "ँ")) {
+        out += "a";
+      }
+    } else if (ch === "ं" || ch === "ँ") {
+      out += "n";
+    } else if (ch === "ः") {
+      out += "h";
+    } else if (/[A-Za-z0-9]/.test(ch)) {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function toShortEnglishSlug(raw) {
+  const cleaned = (raw || "")
+    .replace(/\{\{[^}]*\}\}/g, " ")
+    .replace(/के\s*(?:संबंध|सम्बंध|क्रम)\s*में|के\s*लिए|हेतु|बाबत|विषयक/gi, " ")
+    .replace(/[।.,;:!?'"`~@#$%^&*()[\]{}<>\\/|+=\-_]+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+
+  const words = cleaned.split(/\s+/).filter(Boolean).map(w => {
+    const roman = /[\u0900-\u097F]/.test(w) ? transliterateDevanagariWord(w) : w.replace(/[^A-Za-z0-9]/g, "");
+    if (!roman) return "";
+    return roman.charAt(0).toUpperCase() + roman.slice(1);
+  }).filter(w => w.length > 0);
+
+  if (!words.length) return "";
+  const picked = [];
+  let len = 0;
+  for (const w of words) {
+    if (picked.length >= 3) break;
+    if (picked.length > 0 && len + 1 + w.length > 26) break;
+    picked.push(w);
+    len += (picked.length > 1 ? 1 : 0) + w.length;
+  }
+  return picked.join("_").slice(0, 26).replace(/_+$/g, "");
+}
+
 export function suggestFilename(rawText, ext = ".doc") {
   const text = (rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return `DevLys_Converted_Document${ext}`;
+  if (!lines.length) return `DevLys_Doc${ext}`;
 
-  let chosen = "";
-  for (const ln of lines) {
-    let clean = ln.replace(/[*_`#]+/g, "").trim();
+  const normalizedLines = lines.slice(0, 12).map(ln => {
+    let clean = ln.replace(/[*_`#|]+/g, " ").trim();
     if (isLikelyDevlysText(clean)) clean = convertDevlysToUnicode(clean);
+    return clean;
+  });
+
+  let slug = "";
+  for (const clean of normalizedLines) {
     const m = /^(?:विषय|Subject)\s*[:：\-]+\s*(.+)$/i.exec(clean);
-    if (m) { chosen = m[1].trim(); break; }
-  }
-  if (!chosen) {
-    for (const ln of lines) {
-      let clean = ln.replace(/[*_`#|]+/g, " ").trim();
-      if (isLikelyDevlysText(clean)) clean = convertDevlysToUnicode(clean);
-      if (clean && !/^[-_=.\s]+$/.test(clean)) { chosen = clean; break; }
+    if (m) {
+      for (const [re, label] of SMART_DOC_KEYWORDS) {
+        if (re.test(m[1])) { slug = label; break; }
+      }
+      if (!slug) slug = toShortEnglishSlug(m[1]);
+      if (slug) break;
     }
   }
-  chosen = chosen
-    .replace(/[।.\s]+$/, "")
-    .replace(/[\\/:*?"<>|;,'[\]()]+/g, " ")
-    .replace(/\s+/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  if (chosen.length > 55) chosen = chosen.slice(0, 55).replace(/_+$/g, "");
-  if (!chosen) chosen = "DevLys_Converted_Document";
+
+  if (!slug) {
+    const headBlock = normalizedLines.slice(0, 6).join(" ");
+    for (const [re, label] of SMART_DOC_KEYWORDS) {
+      if (re.test(headBlock)) { slug = label; break; }
+    }
+  }
+
+  if (!slug) {
+    for (const clean of normalizedLines) {
+      if (!/^[-_=.\s{}]+$/.test(clean)) {
+        slug = toShortEnglishSlug(clean);
+        if (slug) break;
+      }
+    }
+  }
+
+  if (!slug) slug = "Hindi_Doc";
 
   const now = new Date();
   const dm = /(?:दिनांक|Date|fnukad)\s*[:：\-]*\s*(\d{2}[./-]\d{2}[./-]\d{4})/i.exec(text);
   const dateTag = dm ? dm[1].replace(/[/.]/g, "-") : now.toISOString().slice(0, 10);
-  const timeTag = `${String(now.getHours()).padStart(2, "0")}-${String(now.getMinutes()).padStart(2, "0")}`;
-  return `${chosen}_${dateTag}_${timeTag}${ext}`;
+  return `${slug}_${dateTag}${ext}`;
 }
