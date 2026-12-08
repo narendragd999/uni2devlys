@@ -355,8 +355,12 @@ export function renderRunHtml(r, hFont, eFont, hSize, eSize) {
 export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "", ftrHtmlIn = "", logoDataUrl = "", logoWidth = 140, hfOpts = {}) {
   const hdrLineHeight = parseFloat(hfOpts.hdrLineHeight) || 1.25;
   const ftrLineHeight = parseFloat(hfOpts.ftrLineHeight) || 1.25;
-  const hdrLineCss = hfOpts.hdrLine !== false ? "border-bottom:1.5pt solid #000000;padding-bottom:6pt;" : "";
-  const ftrLineCss = hfOpts.ftrLine !== false ? "border-top:1pt solid #64748b;padding-top:5pt;" : "";
+  const hdrLineCss = hfOpts.hdrLine !== false
+    ? "border-bottom:1.5pt solid #000000;mso-border-bottom-alt:solid #000000 1.5pt;padding-bottom:6pt;"
+    : "border-bottom:none;";
+  const ftrLineCss = hfOpts.ftrLine !== false
+    ? "border-top:1pt solid #64748b;mso-border-top-alt:solid #64748b 1pt;padding-top:5pt;"
+    : "border-top:none;";
   const flattenBlockLines = (blk) => {
     if (blk.lines) return blk.lines;
     if (blk.kind === "table" && blk.tableRows) {
@@ -384,10 +388,10 @@ export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "
     }
     if (logoDataUrl) {
       headerHtml =
-        `<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:0 none;mso-border-alt:none;margin-bottom:8pt;"><tr>` +
-        `<td style="border:0 none;mso-border-alt:none;${hdrLineCss}padding:0 10pt ${hfOpts.hdrLine !== false ? "6pt" : "0"} 0;vertical-align:middle;width:${logoWidth + 10}px;">` +
+        `<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:none;margin-bottom:8pt;"><tr>` +
+        `<td style="border-top:none;border-left:none;border-right:none;${hdrLineCss}padding:0 10pt ${hfOpts.hdrLine !== false ? "6pt" : "0"} 0;vertical-align:middle;width:${logoWidth + 10}px;">` +
         `<img src="${logoDataUrl}" width="${logoWidth}" style="display:block;max-width:${logoWidth}px;height:auto;" /></td>` +
-        `<td style="border:0 none;mso-border-alt:none;${hdrLineCss}padding:0 0 ${hfOpts.hdrLine !== false ? "6pt" : "0"} 0;vertical-align:middle;text-align:center;">${hdrTextHtml}</td></tr></table>`;
+        `<td style="border-top:none;border-left:none;border-right:none;${hdrLineCss}padding:0 0 ${hfOpts.hdrLine !== false ? "6pt" : "0"} 0;vertical-align:middle;text-align:center;">${hdrTextHtml}</td></tr></table>`;
     } else {
       headerHtml =
         `<div style="text-align:center;${hdrLineCss}margin-bottom:8pt;">${hdrTextHtml}</div>`;
@@ -418,7 +422,9 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
   if ((kramankText && kramankText.trim()) || (dinankText && dinankText.trim())) {
     const rBold = Boolean(refOpts.bold);
     const rSize = refOpts.size || hSize;
-    const rLineCss = refOpts.line ? "border-bottom:1pt solid #334155;padding-bottom:5pt;" : "";
+    const rLineCss = refOpts.line
+      ? "border-bottom:1pt solid #334155;mso-border-bottom-alt:solid #334155 1pt;padding-bottom:5pt;"
+      : "border-bottom:none;";
     const renderRefSide = (raw) => {
       const t = raw.trim();
       if (!t) return "&nbsp;";
@@ -431,9 +437,9 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
     const leftHtml = renderRefSide(kramankText || "");
     const rightHtml = renderRefSide(dinankText || "");
     parts.push(
-      `<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:0 none;mso-border-alt:none;margin-bottom:8pt;"><tr>` +
-      `<td style="width:50%;border:0 none;mso-border-alt:none;${rLineCss}padding:0;text-align:left;">${leftHtml}</td>` +
-      `<td style="width:50%;border:0 none;mso-border-alt:none;${rLineCss}padding:0;text-align:right;">${rightHtml}</td></tr></table>`
+      `<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:none;margin-bottom:8pt;"><tr>` +
+      `<td style="width:50%;border-top:none;border-left:none;border-right:none;${rLineCss}padding:0;text-align:left;">${leftHtml}</td>` +
+      `<td style="width:50%;border-top:none;border-left:none;border-right:none;${rLineCss}padding:0;text-align:right;">${rightHtml}</td></tr></table>`
     );
   }
   const markerStyle = `font-family:'${eFont}';mso-ascii-font-family:'${eFont}';mso-hansi-font-family:'${eFont}';mso-bidi-font-family:'${eFont}';font-size:${eSize}pt;`;
