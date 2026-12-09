@@ -321,7 +321,7 @@ export async function generateDocxBlob({
         spacing: {
           before: Math.round(fmt.beforePt * 20),
           after: Math.round(fmt.afterPt * 20),
-          line: lineSpacingVal
+          line: fmt.lineHeight ? Math.round(fmt.lineHeight * 240) : lineSpacingVal
         },
         children: pRuns
       })

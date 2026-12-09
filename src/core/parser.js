@@ -355,17 +355,31 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
       return;
     }
     const parseCssPt = (val) => {
-      if (!val) return 0;
+      if (val === undefined || val === null || val === "") return null;
       const m = /^([\d.]+)\s*(pt|px|in|mm|cm)?$/i.exec(String(val).trim());
-      if (!m) return 0;
+      if (!m) return null;
       const num = parseFloat(m[1]);
-      if (!Number.isFinite(num) || num <= 0) return 0;
+      if (!Number.isFinite(num) || num < 0) return null;
       const unit = (m[2] || "px").toLowerCase();
       if (unit === "pt") return Math.round(num);
       if (unit === "in") return Math.round(num * 72);
       if (unit === "cm") return Math.round(num * 28.35);
       if (unit === "mm") return Math.round(num * 2.835);
       return Math.round(num * 0.75);
+    };
+    const parseCssLineHeight = (val) => {
+      if (!val) return null;
+      const s = String(val).trim().toLowerCase();
+      if (s === "normal" || s === "inherit" || s === "initial") return null;
+      if (/^[\d.]+$/.test(s)) {
+        const n = parseFloat(s);
+        return Number.isFinite(n) && n >= 0.8 && n <= 3.5 ? n : null;
+      }
+      if (s.endsWith("%")) {
+        const n = parseFloat(s) / 100;
+        return Number.isFinite(n) && n >= 0.8 && n <= 3.5 ? Number(n.toFixed(2)) : null;
+      }
+      return null;
     };
     if (tag === "blockquote") {
       flushBlock();
@@ -381,12 +395,24 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
         !(node.textContent || "").trim() &&
         !node.querySelector("img, table, hr, p, div, ul, ol, h1, h2, h3, h4, h5, h6") &&
         Boolean(node.querySelector("br") || (node.innerHTML || "").includes("&nbsp;") || node.childNodes.length === 0);
-      const customIndentPt = Math.max(
-        parseCssPt(node.style && node.style.marginLeft),
-        parseCssPt(node.style && node.style.paddingLeft)
-      );
-      const customFirstLinePt = parseCssPt(node.style && node.style.textIndent);
-      curBlock = { kind: "paragraph", lines: [], align: getNodeAlign(node), isExplicitBlank, customIndentPt, customFirstLinePt };
+      const ml = parseCssPt(node.style && node.style.marginLeft) || 0;
+      const pl = parseCssPt(node.style && node.style.paddingLeft) || 0;
+      const customIndentPt = Math.max(ml, pl);
+      const customFirstLinePt = parseCssPt(node.style && node.style.textIndent) || 0;
+      const customBeforePt = parseCssPt(node.style && node.style.marginTop);
+      const customAfterPt = parseCssPt(node.style && node.style.marginBottom);
+      const customLineHeight = parseCssLineHeight(node.style && node.style.lineHeight);
+      curBlock = {
+        kind: "paragraph",
+        lines: [],
+        align: getNodeAlign(node),
+        isExplicitBlank,
+        customIndentPt,
+        customFirstLinePt,
+        customBeforePt,
+        customAfterPt,
+        customLineHeight
+      };
       node.childNodes.forEach(c => walk(c, nb, ni, nu, nf, ns, listType, nc, nbg));
       flushBlock();
       return;
@@ -605,11 +631,22 @@ export function getParagraphFormatting(blk) {
   } else if (plain.length >= 60 && !/^(?:File\s*:|क्रमांक|Øekad|राजस्थान\s+सरकार|कार्यालय)/i.test(plain)) {
     afterPt = 6;
   }
-  if (isOpeningPara && (!blk.align || blk.align === "justify")) {
+  if (isOpeningPara && !firstLinePt && (!blk.align || blk.align === "justify")) {
     firstLinePt = 36;
   }
 
-  return { align, beforePt, afterPt, indentPt, firstLinePt, stripLeadingNbsp };
+  if (blk.customBeforePt !== null && blk.customBeforePt !== undefined) beforePt = blk.customBeforePt;
+  if (blk.customAfterPt !== null && blk.customAfterPt !== undefined) afterPt = blk.customAfterPt;
+
+  return {
+    align,
+    beforePt,
+    afterPt,
+    indentPt,
+    firstLinePt,
+    stripLeadingNbsp,
+    lineHeight: blk.customLineHeight || null
+  };
 }
 
 export function isDuplicateTopRefBlock(blk, kramankText = "", dinankText = "") {
@@ -740,7 +777,7 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
     const alignCss = fmt.align === "right"
       ? "margin-left:52%;text-align:center;"
       : (fmt.align ? `text-align:${fmt.align};` : "");
-    const lineSp = (refOpts && refOpts.lineSpacing) ? refOpts.lineSpacing : "1.15";
+    const lineSp = fmt.lineHeight || ((refOpts && refOpts.lineSpacing) ? refOpts.lineSpacing : "1.15");
     parts.push(blk.kind === "heading"
       ? `<p style="margin-top:${fmt.beforePt}pt;margin-bottom:${fmt.afterPt}pt;font-weight:bold;${indentCss}${alignCss}">${inner}</p>`
       : `<p style="margin-top:${fmt.beforePt}pt;margin-bottom:${fmt.afterPt}pt;line-height:${lineSp};${indentCss}${alignCss}">${inner}</p>`);

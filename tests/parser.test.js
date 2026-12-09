@@ -157,4 +157,14 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(out.match(/margin-left:36pt;/g)).toHaveLength(3);
     expect(out).not.toContain("\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0");
   });
+
+  it("preserves explicit editor line-height, margin-top, margin-bottom, and alignment in preview", () => {
+    const htmlIn = `<p style="text-align:center;line-height:1.5;margin-top:10pt;margin-bottom:12pt;margin-left:24pt;">परीक्षण</p>`;
+    const blocks = parseRichHtml(htmlIn, "auto");
+    const out = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(out).toContain("text-align:center;");
+    expect(out).toContain("line-height:1.5;");
+    expect(out).toContain("margin-top:10pt;margin-bottom:12pt;");
+    expect(out).toContain("margin-left:24pt;");
+  });
 });
