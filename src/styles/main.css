@@ -439,6 +439,11 @@ main.focus-preview .pane:first-child {
   margin: 0;
 }
 
+.wysiwyg-editor ol,
+.wysiwyg-editor ul {
+  margin: 2pt 0 4pt 0;
+}
+
 .wysiwyg-editor span[style*="DevLys"],
 .wysiwyg-editor span[style*="Kruti"] {
   font-size: 1.22em;

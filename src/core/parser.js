@@ -425,7 +425,19 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
   walk(doc.body, false, false, false, null, null, null, null, null);
   flushBlock();
   while (blocks.length && blocks[blocks.length - 1].isBlank) blocks.pop();
-  return applySignatureAlignment(blocks, alignOpts);
+  const compactBlocks = blocks.filter((blk, idx) => {
+    if (!blk.isBlank) return true;
+    const prev = idx > 0 ? blocks[idx - 1] : null;
+    const next = idx + 1 < blocks.length ? blocks[idx + 1] : null;
+    if (prev && next && (next.kind === "ol_item" || next.kind === "ul_item") && prev.lines) {
+      const prevTxt = prev.lines.map(l => l.map(r => r.text).join("")).join(" ").trim();
+      if (/^(?:संदर्भ\s*[:\-–]?|lanHkZ\s*[:\-–]?|प्रतिलिपि|izfrfyfi)/i.test(prevTxt)) {
+        return false;
+      }
+    }
+    return true;
+  });
+  return applySignatureAlignment(compactBlocks, alignOpts);
 }
 
 export function renderRunHtml(r, hFont, eFont, hSize, eSize) {

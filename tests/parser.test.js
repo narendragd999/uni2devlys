@@ -178,4 +178,12 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(out.match(/margin-top:24pt;/g)).toHaveLength(1);
     expect(out.match(/margin-left:52%;text-align:center;/g)).toHaveLength(3);
   });
+
+  it("drops blank line between संदर्भ/प्रतिलिपि and its list and aligns संदर्भ list at 36pt", () => {
+    const htmlIn = `<p><b>संदर्भ:</b></p><p><br></p><ol><li>पत्र 1</li><li>पत्र 2</li></ol><p><b>प्रतिलिपि:</b></p><p><br></p><ol><li>कलेक्टर</li></ol>`;
+    const blocks = parseRichHtml(htmlIn, "auto");
+    expect(blocks.some(b => b.isBlank)).toBe(false);
+    const out = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(out).toContain("margin-left:36pt;padding-left:18pt;");
+  });
 });
