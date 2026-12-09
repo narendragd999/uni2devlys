@@ -143,7 +143,12 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
   const flushBlock = () => {
     if (curBlock) {
       if (curLine.length || !curBlock.lines.length) { curBlock.lines.push(curLine); curLine = []; }
-      if (curBlock.lines.some(l => l.some(r => r.text.trim()))) blocks.push(curBlock);
+      const hasContent = curBlock.lines.some(l => l.some(r => r.isImage || r.text.trim()));
+      if (hasContent) {
+        blocks.push(curBlock);
+      } else if (curBlock.isExplicitBlank) {
+        blocks.push({ kind: "paragraph", lines: [[]], isBlank: true });
+      }
       curBlock = null;
     }
   };
@@ -337,7 +342,12 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
     }
     if (tag === "p" || tag === "div" || tag === "tr") {
       flushBlock();
-      curBlock = { kind: "paragraph", lines: [], align: getNodeAlign(node) };
+      const isExplicitBlank =
+        (tag === "p" || tag === "div") &&
+        !(node.textContent || "").trim() &&
+        !node.querySelector("img, table, hr, p, div, ul, ol, h1, h2, h3, h4, h5, h6") &&
+        Boolean(node.querySelector("br") || (node.innerHTML || "").includes("&nbsp;") || node.childNodes.length === 0);
+      curBlock = { kind: "paragraph", lines: [], align: getNodeAlign(node), isExplicitBlank };
       node.childNodes.forEach(c => walk(c, nb, ni, nu, nf, ns, listType, nc, nbg));
       flushBlock();
       return;
@@ -484,7 +494,8 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       parts.push(`<table style="border-collapse:collapse;width:100%;margin-top:6pt;margin-bottom:8pt;">${rows}</table>`);
       continue;
     }
-    const inner = blk.lines.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join("")).join("<br/>");
+    const renderedLines = blk.lines.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join(""));
+    const inner = renderedLines.map((ln, idx) => (ln || (idx === renderedLines.length - 1 ? "&nbsp;" : ""))).join("<br/>") || "&nbsp;";
     const alignCss = blk.align === "right"
       ? "margin-left:52%;text-align:center;"
       : (blk.align ? `text-align:${blk.align};` : "");

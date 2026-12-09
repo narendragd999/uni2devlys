@@ -49,4 +49,15 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(blocks[0].align).toBe("right");
     expect(blocks[1].align).toBeFalsy();
   });
+
+  it("preserves Enter blank lines and inline signature images in preview HTML", () => {
+    const html = `<p>Line 1</p><p><br></p><p style="text-align:right"><img src="data:image/png;base64,AA==" width="120" height="40" /></p><p>Line 2</p>`;
+    const blocks = parseRichHtml(html, "auto");
+    expect(blocks).toHaveLength(4);
+    expect(blocks[1].isBlank).toBe(true);
+    expect(blocks[2].lines[0][0].isImage).toBe(true);
+    const out = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(out).toContain(">&nbsp;</p>");
+    expect(out).toContain('src="data:image/png;base64,AA=="');
+  });
 });
