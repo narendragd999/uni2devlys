@@ -1,9 +1,11 @@
 import "./styles/main.css";
 import {
   setCustomWordOverrides,
-  isLikelyDevlysText
+  isLikelyDevlysText,
+  convertDevlysToUnicode
 } from "./core/devlys-converter.js";
 import {
+  escHtml,
   parseMarkdownOrPlain,
   parseRichHtml,
   buildHeaderFooterParts,
