@@ -2193,6 +2193,11 @@ function initAiAssistant() {
   const btnLoadDefaultRules = document.getElementById("btnAiLoadDefaultRules");
   const btnSaveRules = document.getElementById("btnAiSaveRules");
   const rulesSavedMsgEl = document.getElementById("aiRulesSavedMsg");
+  const trainBadgeEl = document.getElementById("aiTrainBadge");
+  const trainUseEl = document.getElementById("chkAiUseTraining");
+  const trainRulesEl = document.getElementById("aiTrainRulesInput");
+  const trainSamplesListEl = document.getElementById("aiTrainSamplesList");
+  const trainFileEl = document.getElementById("aiTrainFileInput");
 
   let aiAttachments = [];
   let cachedProviderModels = {};
@@ -2526,7 +2531,7 @@ function initAiAssistant() {
       renderTrainingSamples();
       statusAiEl.textContent = `✓ Added ${added} file(s) to AI training samples.`;
     }
-    trainFileEl.value = "";
+    if (trainFileEl) trainFileEl.value = "";
   });
 
   getAiSettings().then(saved => {
