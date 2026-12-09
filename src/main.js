@@ -34,6 +34,8 @@ import {
   importAllData,
   getAiSettings,
   saveAiSettings,
+  getAiTraining,
+  saveAiTraining,
   getSavedSignature,
   saveSignatureData
 } from "./core/storage.js";
@@ -1986,9 +1988,51 @@ function initAiAssistant() {
   const refThumbEl = document.getElementById("aiRefThumb");
   const refInfoEl = document.getElementById("aiRefInfo");
 
+  const trainBadgeEl = document.getElementById("aiTrainBadge");
+  const trainUseEl = document.getElementById("chkAiUseTraining");
+  const trainRulesEl = document.getElementById("aiTrainRulesInput");
+  const trainSamplesListEl = document.getElementById("aiTrainSamplesList");
+  const trainFileEl = document.getElementById("aiTrainFileInput");
+
   let refText = "";
   let refImage = null;
   let cachedProviderModels = {};
+  let aiTrainingData = { enabled: true, styleRules: "", samples: [] };
+
+  function renderTrainingSamples() {
+    if (!trainSamplesListEl || !trainBadgeEl) return;
+    const count = aiTrainingData.samples.length;
+    trainBadgeEl.textContent = `(${count} sample${count === 1 ? "" : "s"})`;
+    trainSamplesListEl.innerHTML = "";
+    if (!count) {
+      trainSamplesListEl.innerHTML = `<div style="color:#64748b;font-size:11.5px;">No sample letters saved yet. Add from editor or upload a .docx/.pdf/.txt sample so AI matches your office style.</div>`;
+      return;
+    }
+    aiTrainingData.samples.forEach((s, idx) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;padding:4px 8px;font-size:12px;";
+      const info = document.createElement("span");
+      info.textContent = `${s.title} [${s.docType || "general"}] — ${(s.text || "").length} chars`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "🗑";
+      del.title = "Remove sample";
+      del.style.cssText = "padding:2px 6px;color:#dc2626;font-size:11px;";
+      del.addEventListener("click", async () => {
+        aiTrainingData.samples.splice(idx, 1);
+        await saveAiTraining(aiTrainingData);
+        renderTrainingSamples();
+      });
+      row.append(info, del);
+      trainSamplesListEl.appendChild(row);
+    });
+  }
+
+  async function persistTraining() {
+    aiTrainingData.enabled = trainUseEl ? trainUseEl.checked : true;
+    aiTrainingData.styleRules = trainRulesEl ? trainRulesEl.value : "";
+    await saveAiTraining(aiTrainingData);
+  }
 
   function renderModelOptions(models, selectedModel = "") {
     const q = (modelFilterEl ? modelFilterEl.value : "").trim().toLowerCase();
@@ -2115,6 +2159,64 @@ function initAiAssistant() {
     }
   }
 
+  getAiTraining().then(tr => {
+    aiTrainingData = tr || { enabled: true, styleRules: "", samples: [] };
+    if (trainUseEl) trainUseEl.checked = aiTrainingData.enabled !== false;
+    if (trainRulesEl) trainRulesEl.value = aiTrainingData.styleRules || "";
+    renderTrainingSamples();
+  });
+
+  if (trainUseEl) trainUseEl.addEventListener("change", persistTraining);
+  if (trainRulesEl) trainRulesEl.addEventListener("change", persistTraining);
+
+  document.getElementById("btnAiTrainFromEditor")?.addEventListener("click", async () => {
+    const txt = (inputEl.innerText || "").trim();
+    if (!txt) {
+      statusAiEl.textContent = "Editor is empty. Type or load a letter first to save as a training sample.";
+      return;
+    }
+    const title = prompt("Name this training sample (e.g. Official Clarification Format):", `Sample ${aiTrainingData.samples.length + 1}`);
+    if (!title) return;
+    aiTrainingData.samples.push({
+      id: `sample_${Date.now()}`,
+      title: title.trim(),
+      docType: docTypeEl.value || "official_letter",
+      text: txt.slice(0, 6000)
+    });
+    await persistTraining();
+    renderTrainingSamples();
+    statusAiEl.textContent = `✓ Saved training sample "${title.trim()}".`;
+  });
+
+  document.getElementById("btnAiTrainUpload")?.addEventListener("click", () => trainFileEl?.click());
+  trainFileEl?.addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try {
+      const { importDocumentFile } = await import("./core/importers.js");
+      const res = await importDocumentFile(f);
+      let extracted = res.content || "";
+      if (res.type === "html") {
+        const tmp = new DOMParser().parseFromString(extracted, "text/html");
+        extracted = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
+      }
+      const cleanTxt = extracted.trim();
+      if (!cleanTxt) throw new Error("No text found in file.");
+      aiTrainingData.samples.push({
+        id: `sample_${Date.now()}`,
+        title: f.name,
+        docType: docTypeEl.value || "official_letter",
+        text: cleanTxt.slice(0, 6000)
+      });
+      await persistTraining();
+      renderTrainingSamples();
+      statusAiEl.textContent = `✓ Added "${f.name}" to AI training samples.`;
+    } catch (err) {
+      statusAiEl.textContent = `✗ Could not load sample: ${err.message}`;
+    }
+    trainFileEl.value = "";
+  });
+
   getAiSettings().then(saved => {
     providerEl.value = saved.provider || "gemini";
     populateModels(providerEl.value, saved.model);
@@ -2200,6 +2302,7 @@ function initAiAssistant() {
     statusAiEl.textContent = "Generating Hindi letter with AI...";
     try {
       await persistSettings();
+      await persistTraining();
       const draft = await generateLetterWithAI({
         provider: providerEl.value,
         apiKey: apiKeyEl.value,
@@ -2210,7 +2313,8 @@ function initAiAssistant() {
         currentText: inputEl.innerText || "",
         referenceText: refText,
         referenceImage: refImage,
-        usePlaceholders: placeholdersEl.checked
+        usePlaceholders: placeholdersEl.checked,
+        training: aiTrainingData
       });
       outputEl.value = draft;
       statusAiEl.textContent = "✓ Draft ready! Review or edit below, then insert into editor.";

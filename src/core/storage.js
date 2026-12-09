@@ -147,7 +147,8 @@ export async function exportAllData() {
     activeProfileId: await getActiveProfileId(),
     profiles: await db.getAll("profiles"),
     customTemplates: await db.getAll("custom_templates"),
-    drafts: await db.getAll("drafts")
+    drafts: await db.getAll("drafts"),
+    aiTraining: await getAiTraining()
   };
 }
 
@@ -171,6 +172,9 @@ export async function importAllData(payload) {
   }
   if (payload.activeProfileId) {
     await db.put("meta", payload.activeProfileId, "active_profile_id");
+  }
+  if (payload.aiTraining && typeof payload.aiTraining === "object") {
+    await saveAiTraining(payload.aiTraining);
   }
 }
 
@@ -209,4 +213,22 @@ export async function saveSignatureData(sig) {
     return;
   }
   await db.put("meta", sig, "saved_signature");
+}
+
+export async function getAiTraining() {
+  const db = await getDb();
+  return (await db.get("meta", "ai_training")) || {
+    enabled: true,
+    styleRules: "",
+    samples: []
+  };
+}
+
+export async function saveAiTraining(training) {
+  const db = await getDb();
+  await db.put("meta", {
+    enabled: typeof training?.enabled === "boolean" ? training.enabled : true,
+    styleRules: training?.styleRules || "",
+    samples: Array.isArray(training?.samples) ? training.samples : []
+  }, "ai_training");
 }
