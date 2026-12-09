@@ -296,7 +296,7 @@ export async function generateDocxBlob({
       continue;
     }
 
-    const fmt = getParagraphFormatting(blk);
+    const fmt = getParagraphFormatting(blk, i > 0 ? blocks[i - 1] : null);
     const linesForDocx = fmt.stripLeadingNbsp > 0
       ? blk.lines.map((l, idx) => (idx === 0 ? stripLeadingSpacesFromRuns(l, fmt.stripLeadingNbsp) : l))
       : blk.lines;

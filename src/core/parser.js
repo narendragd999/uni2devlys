@@ -246,6 +246,9 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
   }
 
   function getNodeAlign(el) {
+    if (el.style && el.style.marginLeft && /%$/.test(el.style.marginLeft) && parseFloat(el.style.marginLeft) >= 40) {
+      return "right";
+    }
     const a = (el.getAttribute && el.getAttribute("data-align")) || (el.style && el.style.textAlign) || el.getAttribute("align") || "";
     const al = a.toLowerCase();
     return ["left", "center", "right", "justify"].includes(al) ? al : null;
@@ -563,7 +566,7 @@ export function splitRefDateLineRuns(blk) {
   return { leftRuns, rightRuns };
 }
 
-export function getParagraphFormatting(blk) {
+export function getParagraphFormatting(blk, prevBlk = null) {
   const plain = (blk.lines || [])
     .map(l => l.map(r => (r.isBreak ? "" : r.text)).join(""))
     .join(" ")
@@ -612,7 +615,7 @@ export function getParagraphFormatting(blk) {
     beforePt = 4;
     afterPt = 3;
   } else if (blk.align === "right") {
-    beforePt = 24;
+    beforePt = (!prevBlk || prevBlk.align !== "right") ? 24 : 0;
     afterPt = 0;
   } else if (isSubject) {
     beforePt = 6;
@@ -767,7 +770,7 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       parts.push(`<p style="margin-top:0pt;margin-bottom:0pt;line-height:${lineSp};">&nbsp;</p>`);
       continue;
     }
-    const fmt = getParagraphFormatting(blk);
+    const fmt = getParagraphFormatting(blk, i > 0 ? blocks[i - 1] : null);
     const linesForRender = fmt.stripLeadingNbsp > 0
       ? blk.lines.map((l, idx) => (idx === 0 ? stripLeadingSpacesFromRuns(l, fmt.stripLeadingNbsp) : l))
       : blk.lines;

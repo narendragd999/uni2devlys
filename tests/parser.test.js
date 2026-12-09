@@ -167,4 +167,15 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(out).toContain("margin-top:10pt;margin-bottom:12pt;");
     expect(out).toContain("margin-left:24pt;");
   });
+
+  it("groups multi-line right-aligned signature paragraphs without adding 24pt gaps between them", () => {
+    const htmlIn = `<p>egksn;,</p><p style="margin-left:52%;text-align:center;">(nhid /kkdM+)</p><p style="margin-left:52%;text-align:center;">lwpuk foHkkx</p><p style="margin-left:52%;text-align:center;">lywEcj</p>`;
+    const blocks = parseRichHtml(htmlIn, "devlys", { autoSig: true });
+    expect(blocks[1].align).toBe("right");
+    expect(blocks[2].align).toBe("right");
+    expect(blocks[3].align).toBe("right");
+    const out = blocksToWordHtml(blocks, "Kruti Dev 010", "Times New Roman", 13, 11);
+    expect(out.match(/margin-top:24pt;/g)).toHaveLength(1);
+    expect(out.match(/margin-left:52%;text-align:center;/g)).toHaveLength(3);
+  });
 });
