@@ -134,15 +134,15 @@ export function convertDevanagariRun(raw) {
           const endIdx = i + matched.length;
           if (endIdx < n && text[endIdx] === HALANT) {
             if (CONJUNCTS_HALF[matched]) {
-              const afterHalant = endIdx + 1;
-              if (afterHalant >= n || !CONSONANTS_FULL[text[afterHalant]]) {
-                cluster.push(CONJUNCTS_FULL[matched] + "~");
-                i = afterHalant;
+              i = endIdx + 1;
+              const isTrailing = i >= n || !CONSONANTS_FULL[text[i]];
+              if (isTrailing) {
+                const halfVal = CONJUNCTS_HALF[matched];
+                cluster.push(halfVal.endsWith("~") ? halfVal : (CONJUNCTS_FULL[matched] + "~"));
                 trailingHalant = true;
                 break;
               }
               cluster.push(CONJUNCTS_HALF[matched]);
-              i = afterHalant;
               continue;
             }
           } else {
@@ -156,13 +156,16 @@ export function convertDevanagariRun(raw) {
         if (i < n && text[i] === NUKTA) { hasNukta = true; i++; }
         if (i < n && text[i] === HALANT) {
           i++;
-          if (i >= n || !CONSONANTS_FULL[text[i]]) {
-            const full = hasNukta ? (NUKTA_FULL[c] || CONSONANTS_FULL[c] + "+") : CONSONANTS_FULL[c];
-            cluster.push(full + "~");
+          const isTrailing = i >= n || !CONSONANTS_FULL[text[i]];
+          const halfGlyph = hasNukta ? (NUKTA_HALF[c] || CONSONANTS_HALF[c] + "+") : CONSONANTS_HALF[c];
+          if (isTrailing && !halfGlyph.endsWith("~")) {
+            const fullGlyph = hasNukta ? (NUKTA_FULL[c] || CONSONANTS_FULL[c] + "+") : CONSONANTS_FULL[c];
+            cluster.push(fullGlyph + "~");
             trailingHalant = true;
             break;
           }
-          cluster.push(hasNukta ? (NUKTA_HALF[c] || CONSONANTS_HALF[c] + "+") : CONSONANTS_HALF[c]);
+          cluster.push(halfGlyph);
+          if (isTrailing) { trailingHalant = true; break; }
         } else {
           cluster.push(hasNukta ? (NUKTA_FULL[c] || CONSONANTS_FULL[c] + "+") : CONSONANTS_FULL[c]);
           break;
@@ -302,7 +305,7 @@ export function convertDevlysToUnicode(raw) {
 }
 
 const HINDI_SPAN_RE = /([\u0900-\u097F\u200c\u200d]+(?:[ \t]+[\u0900-\u097F\u200c\u200d]+)*)/g;
-const DEVLYS_SIG_RE = /[;~{}\\|ØÙª½¼¦çèä—–]|[A-Za-z][,’'‘"][A-Za-z]|[’'‘"][A-Za-z]|[A-Za-z][’'‘"=]|[A-Za-z]\][A-Za-z]|[A-Za-z]{2,}\]|\.k|\[k|f\/k|[A-Za-z]+%$|[A-Za-z]#\)/;
+const DEVLYS_SIG_RE = /[;~{}\\|ØÙª½¼¦çèä—–]|[A-Za-z][,’'‘"][A-Za-z]|[’'‘"][A-Za-z]|[A-Za-z][’'‘"=]|[A-Za-z]\][A-Za-z]|[A-Za-z]{2,}\]|[a-z]{2,}\/[a-z,]{1,}|[A-Za-z]\[[A-Za-z]|\.k|\[k|f\/k|[A-Za-z]+%$|[A-Za-z]#\)/;
 const DEVLYS_MIXED_RE = /[a-z][A-Z]|[A-Z]{2,}[a-z]|[a-z]+A$/;
 
 const COMMON_DEVLYS = new Set([
@@ -348,12 +351,18 @@ export function isDevlysToken(tok) {
   const stripped = tok.replace(/^[.,:;()[\]{}"']+|[.,:;()[\]{}"']+$/g, "");
   if (stripped && COMMON_ENGLISH.has(stripped.toLowerCase())) return false;
   if (/^[A-Z]{3,}$/.test(stripped)) return false;
+  if (/^[A-Z0-9]{1,3}\/[A-Z0-9]{1,3}$/.test(stripped)) return false;
+  if (tok.includes("/") && (/\d/.test(tok) || /\/[A-Z]{2,}/.test(tok) || /^[A-Z0-9.()\-]+\//.test(tok) || /(?:^|\/)(?:Tech|Vol|DoIT|RISL|SPL|IT|NIC|E-?Mitra)\b/i.test(tok))) return false;
   if (stripped.includes("-") && /^[A-Za-z0-9-]+$/.test(stripped)) return false;
   if (DEVLYS_SIG_RE.test(tok) || DEVLYS_MIXED_RE.test(tok)) return true;
   if (!stripped) return false;
   if (COMMON_DEVLYS.has(stripped)) return true;
   if (/^[0-9.,:/\-_]+$/.test(stripped)) return false;
-  if (/^[A-Z][a-z]{2,}$/.test(stripped)) return false;
+  if (/^[A-Z][a-z]{2,}$/.test(stripped)) {
+    // TitleCase words without standard English vowels (e.g., Hkh, Lrj, Vsyfll, CykWd) are often DevLys
+    if (!/[aeiou]/i.test(stripped)) return null;
+    return false;
+  }
   if (/^[A-Za-z]+$/.test(stripped)) return null;
   return false;
 }
@@ -394,7 +403,45 @@ export function splitDevlysPdfRuns(text, bold = false, italic = false, underline
     if (runs.length && runs[runs.length - 1].isHindi === isH) runs[runs.length - 1].text += p;
     else runs.push({ text: p, isHindi: isH, bold, italic, underline });
   }
-  return runs;
+
+  // Split ASCII punctuation (leading '(' or trailing '):,') and slash-joined DevLys words
+  // so imported DevLys DOCX text doesn't render ':' as 'रू', ',' as 'ए', or '(' ')' as '; ... द्ध'.
+  const finalRuns = [];
+  const pushRun = (t, isH) => {
+    if (!t) return;
+    if (finalRuns.length && finalRuns[finalRuns.length - 1].isHindi === isH) {
+      finalRuns[finalRuns.length - 1].text += t;
+    } else {
+      finalRuns.push({ text: t, isHindi: isH, bold, italic, underline });
+    }
+  };
+  for (const r of runs) {
+    if (!r.isHindi) { pushRun(r.text, false); continue; }
+    const subTokens = r.text.split(/(\s+)/);
+    for (const tok of subTokens) {
+      if (!tok || /^\s+$/.test(tok)) { pushRun(tok, true); continue; }
+      let core = tok;
+      let lead = "";
+      let trail = "";
+      const lm = /^(\(+)(.+)$/.exec(core);
+      if (lm) { lead = lm[1]; core = lm[2]; }
+      const tm = /^(.+?)([):,]+)$/.exec(core);
+      if (tm) { core = tm[1]; trail = tm[2]; }
+      if (lead) pushRun(lead, false);
+      // Split slash-separated Hindi words like vizpfyr/vdk;kZRed or dk;kZy;/,tsalh
+      // while preserving DevLys 'ध्' ('/') in la/kkfjr, izfrfuf/k, vf/kdkjh, v/kksgLrk{kjdrkZ
+      const slashIdx = core.indexOf("/");
+      if (slashIdx >= 3 && core.length - slashIdx - 1 >= 3 && !/^k/i.test(core.slice(slashIdx + 1))) {
+        pushRun(core.slice(0, slashIdx), true);
+        pushRun("/", false);
+        pushRun(core.slice(slashIdx + 1), true);
+      } else {
+        pushRun(core, true);
+      }
+      if (trail) pushRun(trail, false);
+    }
+  }
+  return finalRuns;
 }
 
 export function splitHindiEnglishRuns(text, bold = false, italic = false, underline = false, devlysMode = false, forceAllDevlys = false) {

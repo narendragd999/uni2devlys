@@ -18,7 +18,7 @@ import {
   WidthType
 } from "docx";
 import { isLikelyDevlysText } from "./devlys-converter.js";
-import { parseInlineMarkdown, parseRichHtml } from "./parser.js";
+import { getParagraphFormatting, isDuplicateTopRefBlock, parseInlineMarkdown, parseRichHtml, splitRefDateLineRuns } from "./parser.js";
 
 function parsePtSize(customSize, fallbackPt) {
   if (!customSize) return fallbackPt;
@@ -109,7 +109,7 @@ export async function generateDocxBlob({
   marginsMm = { top: 15, bottom: 20, left: 18, right: 18 }
 }) {
   const children = [];
-  const lineSpacingVal = Math.round((parseFloat(refOpts.lineSpacing) || 1.35) * 240);
+  const lineSpacingVal = Math.round((parseFloat(refOpts.lineSpacing) || 1.15) * 240);
   const contentWidthDxa = Math.max(
     4000,
     Math.round((210 - (marginsMm.left ?? 18) - (marginsMm.right ?? 18)) * 56.6929)
@@ -179,6 +179,11 @@ export async function generateDocxBlob({
 
     if (blk.kind === "ol_item" || blk.kind === "ul_item") {
       const isOl = blk.kind === "ol_item";
+      const prevPlain = i > 0 && blocks[i - 1]?.lines
+        ? blocks[i - 1].lines.map(l => l.map(r => (r.isBreak ? "" : r.text)).join("")).join(" ").trim()
+        : "";
+      const isAfterRef = /^(?:संदर्भ\s*[:\-–]?|lanHkZ\s*[:\-–]?)/i.test(prevPlain);
+      const listLeftTwips = isAfterRef ? 1080 : 720;
       const refName = `list-${++listInstanceCounter}`;
       if (isOl) {
         numberingConfigs.push({
@@ -188,7 +193,7 @@ export async function generateDocxBlob({
             format: LevelFormat.DECIMAL,
             text: "%1.",
             alignment: AlignmentType.START,
-            style: { paragraph: { indent: { left: 720, hanging: 360 } } }
+            style: { paragraph: { indent: { left: listLeftTwips, hanging: 360 } } }
           }]
         });
       }
@@ -202,7 +207,7 @@ export async function generateDocxBlob({
           new Paragraph({
             numbering: isOl ? { reference: refName, level: 0 } : undefined,
             bullet: !isOl ? { level: 0 } : undefined,
-            spacing: { after: 80, line: lineSpacingVal },
+            spacing: { after: 0, line: lineSpacingVal },
             children: lineChildren
           })
         );
@@ -213,6 +218,7 @@ export async function generateDocxBlob({
     }
 
     if (blk.kind === "table") {
+      if (i === 0 && isDuplicateTopRefBlock(blk, kramankText, dinankText)) continue;
       const rows = blk.tableRows.map((row, rIdx) => {
         const isHdr = blk.hasHeader && rIdx === 0;
         return new TableRow({
@@ -244,18 +250,74 @@ export async function generateDocxBlob({
       continue;
     }
 
+    if (i < 3) {
+      if (i === 0 && isDuplicateTopRefBlock(blk, kramankText, dinankText)) continue;
+      const splitRef = splitRefDateLineRuns(blk);
+      if (splitRef) {
+        const leftColDxa = Math.round(contentWidthDxa * 0.58);
+        const rightColDxa = contentWidthDxa - leftColDxa;
+        children.push(
+          new Table({
+            width: { size: contentWidthDxa, type: WidthType.DXA },
+            layout: TableLayoutType.FIXED,
+            columnWidths: [leftColDxa, rightColDxa],
+            borders: NO_TABLE_BORDERS,
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({
+                    borders: NO_BORDER,
+                    margins: { top: 0, bottom: 80, left: 0, right: 0 },
+                    width: { size: leftColDxa, type: WidthType.DXA },
+                    children: [new Paragraph({ alignment: AlignmentType.LEFT, children: makeTextRuns(splitRef.leftRuns, hFont, eFont, hSize, eSize) })]
+                  }),
+                  new TableCell({
+                    borders: NO_BORDER,
+                    margins: { top: 0, bottom: 80, left: 0, right: 0 },
+                    width: { size: rightColDxa, type: WidthType.DXA },
+                    children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: makeTextRuns(splitRef.rightRuns, hFont, eFont, hSize, eSize) })]
+                  })
+                ]
+              })
+            ]
+          })
+        );
+        continue;
+      }
+    }
+
+    if (blk.isBlank) {
+      children.push(
+        new Paragraph({
+          spacing: { before: 0, after: 0, line: lineSpacingVal },
+          children: []
+        })
+      );
+      continue;
+    }
+
     const pRuns = [];
     blk.lines.forEach((l, lIdx) => {
       if (lIdx > 0) pRuns.push(new TextRun({ break: 1 }));
       pRuns.push(...makeTextRuns(l, hFont, eFont, hSize, eSize, blk.kind === "heading"));
     });
+    const fmt = getParagraphFormatting(blk);
+    let pIndent;
+    if (fmt.align === "right") {
+      pIndent = { left: 4680 };
+    } else if (fmt.indentPt > 0 || fmt.firstLinePt > 0) {
+      pIndent = {
+        ...(fmt.indentPt > 0 ? { left: Math.round(fmt.indentPt * 20) } : {}),
+        ...(fmt.firstLinePt > 0 ? { firstLine: Math.round(fmt.firstLinePt * 20) } : {})
+      };
+    }
     children.push(
       new Paragraph({
-        alignment: mapAlignment(blk.align),
-        indent: blk.align === "right" ? { left: 4680 } : undefined,
+        alignment: mapAlignment(fmt.align),
+        indent: pIndent,
         spacing: {
-          before: blk.kind === "heading" ? 120 : 0,
-          after: blk.kind === "heading" ? 120 : 160,
+          before: Math.round(fmt.beforePt * 20),
+          after: Math.round(fmt.afterPt * 20),
           line: lineSpacingVal
         },
         children: pRuns

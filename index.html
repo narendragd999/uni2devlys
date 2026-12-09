@@ -103,6 +103,43 @@
     <button id="btnAiDraft" type="button" class="btn-blue" title="Draft or polish Hindi letter using Google Gemini or NVIDIA NIM API">✨ AI Draft</button>
 
     <div class="menu-wrap">
+      <button id="btnRefMenu" type="button" title="Quickly set or change File No. / क्रमांक and Date outside Letterpad">📋 File / Ref No. ▾</button>
+      <div id="refMenu" class="menu-dropdown fonts-popover" style="min-width:340px;padding:10px;display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <strong style="font-size:12px;color:#1e293b;">Custom File / Ref No. &amp; Date</strong>
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;margin:0;">
+            <input type="checkbox" id="quickChkRefRow" checked /> Show on Letter
+          </label>
+        </div>
+        <div style="margin-bottom:8px;">
+          <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:3px;">Saved File Presets:</div>
+          <div style="display:flex;gap:4px;">
+            <select id="filePresetSelect" style="flex:1;font-size:11px;padding:4px 6px;">
+              <option value="">-- Choose saved File No. --</option>
+            </select>
+            <button id="btnSaveFilePreset" type="button" title="Save current File No. as preset" style="width:auto;padding:4px 8px;font-size:11px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">+ Save</button>
+            <button id="btnDelFilePreset" type="button" title="Delete selected preset" style="width:auto;padding:4px 7px;font-size:11px;color:#dc2626;">🗑</button>
+          </div>
+        </div>
+        <div style="margin-bottom:8px;">
+          <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:3px;">File / क्रमांक (Left):</div>
+          <div style="display:flex;gap:4px;">
+            <input type="text" id="quickKramankInput" placeholder="File : F.9(1)(1)E-MITRA/DOIT&C/..." style="flex:1;padding:5px 7px;font-size:12px;" />
+            <button id="btnQuickIncKramank" type="button" title="Increment trailing number" style="width:auto;padding:4px 8px;font-size:11px;">+1</button>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:3px;">Date / Place (Right):</div>
+          <div style="display:flex;gap:4px;">
+            <input type="text" id="quickDinankInput" placeholder="Salumber Date: Signed Date" style="flex:1;padding:5px 7px;font-size:12px;" />
+            <button id="btnQuickTodayDate" type="button" style="width:auto;padding:4px 7px;font-size:11px;">Today</button>
+            <button id="btnQuickSignedDate" type="button" title="Set Salumber Date: Signed Date" style="width:auto;padding:4px 7px;font-size:11px;">Signed</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
       <button id="btnToolsMenu" type="button">More ▾</button>
       <div id="toolsMenu" class="menu-dropdown">
         <button id="btnBatchConvert" type="button">🗜 Batch Convert to ZIP</button>
@@ -152,8 +189,9 @@
         <label>Line Spacing:
           <select id="lineSpacingSelect">
             <option value="1.0">1.0</option>
-            <option value="1.15">1.15</option>
-            <option value="1.35" selected>1.35</option>
+            <option value="1.05">1.05</option>
+            <option value="1.15" selected>1.15</option>
+            <option value="1.35">1.35</option>
             <option value="1.5">1.5</option>
           </select>
         </label>
@@ -440,45 +478,59 @@
         </label>
       </div>
 
-      <!-- AI Training (Custom Office Style & Sample Letters) -->
-      <details id="aiTrainingPanel" style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;background:#f8fafc;font-size:12.5px;">
-        <summary style="cursor:pointer;font-weight:700;color:#1e40af;display:flex;align-items:center;justify-content:space-between;">
-          <span>🎓 AI Training (Office Style Rules &amp; Sample Letters) <span id="aiTrainBadge" style="font-weight:600;color:#475569;font-size:11.5px;">(0 samples)</span></span>
-          <label style="font-weight:600;color:#0f172a;display:flex;align-items:center;gap:5px;cursor:pointer;" onclick="event.stopPropagation()">
-            <input type="checkbox" id="chkAiUseTraining" checked /> Apply Training
-          </label>
-        </summary>
-        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
-          <label style="font-weight:600;">
-            Office Style / Permanent Rules (saved locally):
-            <textarea id="aiTrainRulesInput" rows="2" placeholder="e.g., Always use formal Rajasthan DoIT&C tone, address officers as श्रीमान्, sign as सूचना सहायक, जिला सलूम्बर..." style="width:100%;margin-top:4px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:12px;resize:vertical;"></textarea>
-          </label>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;">
-            <strong>Trained Sample Letters / Orders:</strong>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button id="btnAiTrainFromEditor" type="button" style="padding:4px 9px;font-size:12px;">+ Save Current Editor as Sample</button>
-              <input type="file" id="aiTrainFileInput" accept=".pdf,.docx,.txt,.md" multiple style="display:none;" />
-              <button id="btnAiTrainUpload" type="button" style="padding:4px 9px;font-size:12px;">+ Upload Sample (.docx/.pdf/.txt)</button>
-            </div>
-          </div>
-          <div id="aiTrainSamplesList" style="display:flex;flex-direction:column;gap:4px;max-height:110px;overflow-y:auto;"></div>
-        </div>
-      </details>
-
-      <!-- Reference File / Screenshot Upload & Paste -->
-      <div style="border:1px dashed #94a3b8;border-radius:8px;padding:10px;background:#f8fafc;font-size:12.5px;">
+      <!-- Multiple Reference Files / Screenshots Upload & Paste -->
+      <div id="aiDropZone" style="border:1px dashed #94a3b8;border-radius:8px;padding:10px;background:#f8fafc;font-size:12.5px;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
           <div>
-            <strong>Reference File or Screenshot (Optional):</strong>
-            <span style="color:#475569;">Upload <code>.png/.jpg/.pdf/.docx/.txt</code> or press <code>Ctrl+V</code> here to paste a screenshot.</span>
+            <strong>Reference Files &amp; Screenshots (Multiple Supported):</strong>
+            <span style="color:#475569;">Attach multiple <code>.png/.jpg/.pdf/.docx/.txt</code> files, drag &amp; drop, or press <code>Ctrl+V</code> to paste screenshots.</span>
           </div>
           <div style="display:flex;gap:6px;">
             <input type="file" id="aiRefFileInput" accept="image/*,.pdf,.docx,.txt,.md" multiple style="display:none;" />
-            <button id="btnAiAttachRef" type="button" style="padding:4px 10px;">📎 Attach File(s) / Image(s)</button>
+            <button id="btnAiAttachRef" type="button" style="padding:4px 10px;">📎 Attach Files / Images</button>
             <button id="btnAiClearRef" type="button" style="display:none;padding:4px 9px;color:#dc2626;">✕ Clear All</button>
           </div>
         </div>
         <div id="aiRefList" style="display:none;margin-top:8px;flex-wrap:wrap;gap:8px;"></div>
+      </div>
+
+      <!-- Procedure & Signature Options -->
+      <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:7px 10px;">
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkAiDigitalSigSpace" checked /> Space for Digital Signature (Bottom-Right)
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkAiCopySeal" checked /> Include Seal &amp; Signature after Copy To (प्रतिलिपि)
+        </label>
+      </div>
+
+      <!-- AI Training & Office Procedure Rules -->
+      <details id="aiTrainPanel" style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;background:#f8fafc;font-size:12.5px;">
+        <summary style="cursor:pointer;font-weight:700;color:#1e293b;">🎓 Train AI: Office Procedure, Seal &amp; Signature Rules &amp; Sample Letter (Saved Locally)</summary>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+          <label style="font-weight:600;">
+            Office Procedure &amp; Drafting Rules (AI follows these on every letter):
+            <textarea id="aiCustomRulesInput" rows="4" style="width:100%;margin-top:4px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:12px;"></textarea>
+          </label>
+          <label style="font-weight:600;">
+            Sample Ideal Letter (Optional Few-Shot Example — AI mimics your exact style):
+            <textarea id="aiSampleLetterInput" rows="4" placeholder="Paste 1 example of your office's ideal letter here so AI follows the exact structure..." style="width:100%;margin-top:4px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:12px;"></textarea>
+          </label>
+          <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;">
+            <span id="aiRulesSavedMsg" style="font-size:12px;color:#16a34a;font-weight:600;"></span>
+            <button id="btnAiLoadDefaultRules" type="button" style="padding:4px 10px;font-size:12px;">↺ Load Govt Default Rules</button>
+            <button id="btnAiSaveRules" type="button" class="btn-blue" style="padding:4px 12px;font-size:12px;">💾 Save Training Rules</button>
+          </div>
+        </div>
+      </details>
+
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <span style="font-size:11.5px;font-weight:600;color:#475569;">Quick Presets:</span>
+        <button type="button" class="ai-chip-btn" data-doctype="circular" data-prompt="सभी ब्लॉक नोडल प्रोग्रामर को निर्धारित प्रक्रिया का कड़ाई से पालन करने तथा वांछित सूचना/पालना रिपोर्ट समय पर भिजवाने हेतु परिपत्र जारी करें।">Strict Compliance</button>
+        <button type="button" class="ai-chip-btn" data-doctype="memo" data-prompt="संबंधित कार्मिक को कार्य में लापरवाही/अनुपस्थिति के संबंध में 3 दिवस में स्पष्टीकरण प्रस्तुत करने हेतु कार्यालय ज्ञापन जारी करें।">Clarification Notice</button>
+        <button type="button" class="ai-chip-btn" data-doctype="office_order" data-prompt="शिविरों में ई-मित्र कियोस्क धारकों की ड्यूटी एवं कैंप ड्यूटी भत्ता भुगतान के संबंध में कार्यालय आदेश जारी करें।">Camp Duty Order</button>
+        <button type="button" class="ai-chip-btn" data-doctype="reply_reference" data-prompt="संलग्न संदर्भ पत्र/स्क्रीनशॉट के क्रम में तथ्यात्मक एवं बिंदूवार उत्तर/पालना प्रतिवेदन तैयार करें।">Reply to Reference</button>
+        <button type="button" class="ai-chip-btn" data-doctype="meeting_notice" data-prompt="जिला स्तरीय समीक्षा बैठक की सूचना (दिनांक, समय, स्थान एवं एजेंडा बिंदुओं सहित) तैयार करें।">Meeting Notice</button>
       </div>
 
       <label style="font-size:13px;font-weight:600;">
@@ -616,6 +668,7 @@
           <button id="fmtHr" type="button" title="Insert Divider Line">―</button>
           <button id="fmtSignature" type="button" title="Draw &amp; Insert Manual Signature">✒ Sign</button>
           <button id="fmtFind" type="button" title="Find &amp; Replace (Ctrl+H)">🔍</button>
+          <button id="btnCleanBlankLines" type="button" title="Remove extra blank lines &amp; trailing spaces">🧹 Clean</button>
         </div>
         <div id="tableCtxGroup" class="ribbon-group" style="display:none;" title="Table Controls">
           <button id="tblAddRow" type="button">+Row</button>
@@ -654,6 +707,8 @@
     <div class="pane">
       <div class="pane-header">
         <span id="previewHeaderTitle">2. A4 Live Preview (DevLys 010 14pt + Times New Roman 12pt)</span>
+        <span id="pageFitBadge" class="page-fit-badge ok" title="Estimated A4 page fit">📄 1 Page</span>
+        <button id="btnFitOnePage" type="button" class="btn-amber" style="display:none;padding:2px 8px;font-size:11px;font-weight:600;" title="Auto-adjust line spacing / font size to fit on 1 A4 page">⚡ Fit 1 Page</button>
         <label style="font-size:12px;font-weight:600;">Zoom:
           <select id="previewZoomSelect" style="font-size:11.5px;padding:2px 4px;">
             <option value="0.75">75%</option>

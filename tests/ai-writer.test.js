@@ -55,9 +55,9 @@ describe("AI Letter Writer", () => {
     expect(req.body.messages[1].content).toContain("Ref No. 123 dated 01.12.2026");
 
     const parsed = parseAiResponse("gemini", {
-      candidates: [{ content: { parts: [{ text: "```markdown\n**विषय:** टेस्ट\n```" }] } }]
+      candidates: [{ content: { parts: [{ text: "```markdown\n**विषय:** टेस्ट\n\n(डिजिटल हस्ताक्षर)\n\n(दीपक धाकड़)\n```" }] } }]
     });
-    expect(parsed).toBe("**विषय:** टेस्ट");
+    expect(parsed).toBe("**विषय:** टेस्ट\n\n(दीपक धाकड़)");
   });
 
   it("injects AI training style rules and matching sample letters into the system instruction", () => {

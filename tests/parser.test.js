@@ -69,4 +69,84 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(blocks[1].align).toBe("right");
     expect(blocks[2].align).toBe("right");
   });
+
+  it("splits top File/Ref and Date header line into left and right columns", () => {
+    const blocks = parseMarkdownOrPlain("File : F.9(1)(1)E-MITRA/DOIT&C/2023-00060-4218653\tSalumber Date: Signed Date", "auto");
+    const html = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(html).toContain("<table");
+    expect(html).toContain("text-align:left");
+    expect(html).toContain("text-align:right");
+    expect(html).toContain("Salumber Date: Signed Date");
+  });
+
+  it("justifies long body prose paragraphs, indents विषय/संदर्भ by 2 tabs, adds paragraph spacing, and strips डिजिटल हस्ताक्षर placeholders", () => {
+    const md = [
+      "**विषय:** परीक्षण आदेश",
+      "**संदर्भ:**",
+      "महोदय,",
+      "उपरोक्त विषयान्तर्गत एवं संदर्भित पत्रों के क्रम में लेख है कि आपके ब्लॉक अंतर्गत संचालित समस्त कार्यालयों से वांछित सूचना समय पर भिजवाना सुनिश्चित करें।",
+      ";डिजिटल हस्ताक्षरद्ध",
+      "**प्रतिलिपि निम्नलिखित को सूचनार्थ प्रेषित है:**"
+    ].join("\n\n");
+    const blocks = parseMarkdownOrPlain(md, "auto");
+    const html = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(html).toContain("text-align:justify;");
+    expect(html).toContain("margin-left:36pt;");
+    expect(html).toContain("text-indent:36pt;");
+    expect(html).toContain("margin-top:0pt;margin-bottom:6pt;");
+    expect(html).toContain("margin-top:8pt;margin-bottom:3pt;");
+    expect(html).not.toContain("fMftVy");
+  });
+
+  it("right-aligns Copy-To trailing signature without name and indents संदर्भ list items", () => {
+    const md = [
+      "**संदर्भ:**",
+      "",
+      "1. विभागीय पत्र 1",
+      "2. विभागीय पत्र 2",
+      "",
+      "**प्रतिलिपि निम्नलिखित को सूचनार्थ प्रेषित है:**",
+      "",
+      "1. जिला कलेक्टर, सलूम्बर।",
+      "",
+      "एनालिस्ट कम प्रोग्रामर (उप निदेशक)",
+      "सूचना प्रौद्योगिकी और संचार विभाग",
+      "सलूम्बर"
+    ].join("\n");
+    const blocks = parseMarkdownOrPlain(md, "auto", { autoSig: true });
+    expect(blocks[blocks.length - 1].align).toBe("right");
+    const html = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(html).toContain("margin-left:36pt;padding-left:18pt;");
+    expect(html).toContain("margin-left:52%;text-align:center;");
+  });
+
+  it("picks latest date or preferredDate in suggestFilename and skips duplicate top File/Ref row", () => {
+    const nameLatest = suggestFilename("विषय: ई-मित्र कियोस्क\nसंदर्भ:\n1. पत्र दिनांक 07.04.2022\n2. पत्र दिनांक 30.11.2026", ".docx");
+    expect(nameLatest).toMatch(/_2026-11-30\.docx$/);
+    const namePref = suggestFilename("विषय: ई-मित्र कियोस्क\nदिनांक 07.04.2022", ".docx", "दिनांक : 08.12.2026");
+    expect(namePref).toMatch(/_2026-12-08\.docx$/);
+
+    const blocks = parseMarkdownOrPlain("File : F.9(1)/DOIT/2023\tSalumber Date: Signed Date\n\nमहोदय,", "auto");
+    const html = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12, "", "", "File : F.9(1)/DOIT/2023", "दिनांक : 08.12.2026");
+    expect(html).not.toContain("Signed Date");
+    expect(html).toContain("08.12.2026");
+  });
+
+  it("preserves explicit DevLys 010 vs Times New Roman font spans from imported DOCX HTML", () => {
+    const htmlIn = `<p><span style="font-family:'DevLys 010';"><b>fo"k;</b></span><span style="font-family:'Times New Roman';">: F4.2(350)/RISL/Tech/</span></p>`;
+    const blocks = parseRichHtml(htmlIn, "auto");
+    const out = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(out).toContain("font-family:'DevLys 010'");
+    expect(out).toContain('fo"k;');
+    expect(out).toContain("font-family:'Times New Roman'");
+    expect(out).toContain(": F4.2(350)/RISL/Tech/");
+  });
+
+  it("preserves explicit blank Enter lines (<p><br></p>) between paragraphs in preview", () => {
+    const htmlIn = `<p>पहला पैराग्राफ</p><p><br></p><p>दूसरा पैराग्राफ</p>`;
+    const blocks = parseRichHtml(htmlIn, "auto");
+    expect(blocks.some(b => b.isBlank)).toBe(true);
+    const out = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
+    expect(out).toContain("&nbsp;</p>");
+  });
 });

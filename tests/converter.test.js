@@ -4,6 +4,7 @@ import {
   convertDevlysToUnicode,
   cleanUnicodeText,
   isLikelyDevlysText,
+  splitDevlysPdfRuns,
   splitHindiEnglishRuns,
   setCustomWordOverrides
 } from "../src/core/devlys-converter.js";
@@ -72,13 +73,15 @@ describe("DevLys 010 -> Unicode Reverse Converter", () => {
       "संबंधित", "निर्धारित", "प्रक्रिया", "प्रकरण", "प्रावधानों", "दस्तावेजों",
       "सुनिश्चित", "आवश्यक", "प्राथमिकता", "तत्काल", "प्रभाव", "अंतर्गत",
       "स्पष्टीकरण", "समीक्षा", "अधोहस्ताक्षरकर्ता", "अधिकृत", "श्रेणी", "राष्ट्रीय",
-      "आशीर्वाद", "ईर्ष्या", "स्थिति", "उपलब्धि", "क्रिया", "फ़ाइल", "ज़िला", "सड़क"
+      "आशीर्वाद", "ईर्ष्या", "स्थिति", "उपलब्धि", "क्रिया", "फ़ाइल", "ज़िला", "सड़क",
+      "श्रीमान्", "अर्थात्", "सम्यक्"
     ];
     for (const w of words) {
       const dev = convertDevanagariRun(w);
       const back = convertDevlysToUnicode(dev);
       expect(back).toBe(w);
     }
+    expect(convertDevanagariRun("श्रीमान्")).toBe("Jheku~");
   });
 
   it("detects legacy DevLys text reliably and never misclassifies English addresses", () => {
@@ -98,5 +101,26 @@ describe("DevLys 010 -> Unicode Reverse Converter", () => {
     const dirty = "अिèाकारी] सलूम्बर çाप्त ¼NFSA½ निèाार्रित आवश्यक@वैèा ई&मित्र माèयम çकरण";
     const cleaned = cleanUnicodeText(dirty);
     expect(cleaned).toBe("अधिकारी, सलूम्बर प्राप्त (NFSA) निर्धारित आवश्यक/वैध ई-मित्र माध्यम प्रकरण");
+  });
+
+  it("keeps TitleCase/slash/bracket DevLys tokens Hindi and splits ASCII punctuation in imported DOCX", () => {
+    const sample = "fo\"k;: 299 vizpfyr/vdk;kZRed dk;kZy;/,tsalh F4.2(350)/RISL/Tech/2017/Vol-II/ esa Hkh Lrj ij M/S Vsyfll }kjk l[rh ls la/kkfjr laca/k (nhid /kkdM+)";
+    const runs = splitDevlysPdfRuns(sample);
+    const hindiText = runs.filter(r => r.isHindi).map(r => r.text).join(" ");
+    const engText = runs.filter(r => !r.isHindi).map(r => r.text).join(" ");
+    expect(hindiText).toContain("Hkh");
+    expect(hindiText).toContain("Lrj");
+    expect(hindiText).toContain("Vsyfll");
+    expect(hindiText).toContain("l[rh");
+    expect(hindiText).toContain("la/kkfjr");
+    expect(hindiText).toContain("laca/k");
+    expect(hindiText).toContain("vizpfyr");
+    expect(hindiText).toContain("vdk;kZRed");
+    expect(engText).toContain(":");
+    expect(engText).toContain("/");
+    expect(engText).toContain("F4.2(350)/RISL/Tech/2017/Vol-II/");
+    expect(engText).toContain("M/S");
+    expect(engText).toContain("(");
+    expect(engText).toContain(")");
   });
 });

@@ -8,7 +8,7 @@ import {
 } from "./devlys-converter.js";
 
 const INLINE_MD_RE = /(\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|`[^`\n]+?`|<u>[^<\n]+?<\/u>|\[eng\][^\]\n]+?\[\/eng\])/gi;
-const SIG_START_RE = /^(?:Hkonh;k?(?=$|[\s,])|Yours\s+(?:faithfully|sincerely)\b|Sincerely\b|¼|\([^)]{2,40}\)$)/i;
+const SIG_START_RE = /^(?:Hkonh;k?(?=$|[\s,])|Yours\s+(?:faithfully|sincerely)\b|Sincerely\b|¼|\([^)]{2,40}\)$|,ukfyLV\s+de\s+çksxzkej|एनालिस्ट\s+कम\s+प्रोग्रामर|çHkkjh\s+vf\/kdkjh|प्रभारी\s+अधिकारी|v\/kksgLrk\{kjdrkZ|अधोहस्ताक्षरकर्ता)/i;
 const SIG_STOP_RE = /^(?:izfrfyfi|layXu|uksV|Copy\s+to|Encl\.?)(?=$|[\s:])/i;
 const CENTER_TITLE_RE = /^(?:dk;kZy;\s+vkns'k|dk;kZy;\s+i=|dk;kZy;\s+Kkiu|dk;kZy;\s+ifji=)\s*$/i;
 
@@ -35,20 +35,32 @@ export function parseInlineMarkdown(line, baseBold = false, devlysMode = false, 
   return runs;
 }
 
+const DIGITAL_SIG_PLACEHOLDER_RE = /^[(\[;]*\s*(?:डिजिटल\s*हस्ताक्षर|fMftVy\s*gLrk\{kj|Digital\s*Signature(?:\s*Space)?|e-?Sign(?:\s*Space)?)\s*(?:द्ध|[)\]।;])*$/i;
+
 export function applySignatureAlignment(blocks, { autoJustify = true, autoSig = true } = {}) {
-  for (let i = 0; i < blocks.length; i++) {
-    const blk = blocks[i];
+  const cleaned = blocks.filter(blk => {
+    if ((blk.kind === "paragraph" || blk.kind === "heading") && blk.lines && blk.lines.length) {
+      const fullText = blk.lines.map(l => l.map(r => r.text).join("")).join(" ").trim();
+      if (DIGITAL_SIG_PLACEHOLDER_RE.test(fullText)) return false;
+    }
+    return true;
+  });
+  let seenCopyTo = false;
+  for (let i = 0; i < cleaned.length; i++) {
+    const blk = cleaned[i];
     if ((blk.kind === "paragraph" || blk.kind === "heading") && blk.lines && blk.lines.length) {
       const firstLine = blk.lines[0].map(r => r.text).join("").trim();
       const fullText = blk.lines.map(l => l.map(r => r.text).join("")).join(" ").trim();
+      if (/^(?:प्रतिलिपि|izfrfyfi)/i.test(firstLine)) seenCopyTo = true;
+      const isTrailingCopySig = seenCopyTo && i >= cleaned.length - 3 && blk.lines.length >= 2 && blk.lines.length <= 5 && blk.lines.every(l => l.map(r => r.text).join("").trim().length <= 65) && !/[।.]$/.test(fullText);
       if (CENTER_TITLE_RE.test(fullText)) {
         blk.align = "center";
         blk.lines.forEach(l => l.forEach(r => { r.bold = true; r.underline = true; }));
-      } else if (autoSig && SIG_START_RE.test(firstLine)) {
+      } else if (autoSig && (SIG_START_RE.test(firstLine) || isTrailingCopySig)) {
         if (!blk.align) blk.align = "right";
         if (blk.lines.length < 2) {
-          for (let j = i + 1; j < blocks.length && j <= i + 3; j++) {
-            const nxt = blocks[j];
+          for (let j = i + 1; j < cleaned.length && j <= i + 3; j++) {
+            const nxt = cleaned[j];
             if (nxt.isBlank) continue;
             if ((nxt.kind !== "paragraph" && nxt.kind !== "heading") || !nxt.lines || !nxt.lines.length) break;
             const hasImg = nxt.lines.some(l => l.some(r => r.isImage));
@@ -64,7 +76,7 @@ export function applySignatureAlignment(blocks, { autoJustify = true, autoSig = 
       }
     }
   }
-  return blocks;
+  return cleaned;
 }
 
 export function parseMarkdownOrPlain(text, forcedMode = "auto", alignOpts = {}) {
@@ -358,6 +370,7 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
   }
   walk(doc.body, false, false, false, null, null, null, null, null);
   flushBlock();
+  while (blocks.length && blocks[blocks.length - 1].isBlank) blocks.pop();
   return applySignatureAlignment(blocks, alignOpts);
 }
 
@@ -438,6 +451,134 @@ export function buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrHtmlIn = "
   return { headerHtml, footerHtml };
 }
 
+export function splitRefDateLineRuns(blk) {
+  if (!blk || blk.kind !== "paragraph" || !blk.lines || blk.lines.length !== 1) return null;
+  const line = blk.lines[0];
+  if (!line || !line.length) return null;
+  const fullText = line.map(r => (r.isBreak ? "" : r.text)).join("");
+  const sepMatch = fullText.match(/^(.*?)(\t+|\s{3,}|\u00a0{3,})([^\t]+)$/);
+  if (!sepMatch) return null;
+  const leftText = sepMatch[1].trim();
+  const rightText = sepMatch[3].trim();
+  if (!leftText || !rightText) return null;
+  const isLeftRef = /^(?:File\s*:|Ref\b|No\.|F\.\d|क्रमांक|पत्र\s*क्रमांक|Øekad)/i.test(leftText);
+  const isRightDate = /(?:Date\s*:|दिनांक|fnukad|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b)/i.test(rightText);
+  if (!isLeftRef || !isRightDate) return null;
+
+  const splitStart = sepMatch[1].length;
+  const splitEnd = splitStart + sepMatch[2].length;
+  const leftRuns = [];
+  const rightRuns = [];
+  let pos = 0;
+
+  for (const r of line) {
+    if (r.isBreak) continue;
+    const t = r.text || "";
+    const rStart = pos;
+    const rEnd = pos + t.length;
+    pos = rEnd;
+
+    if (rEnd <= splitStart) {
+      leftRuns.push(r);
+    } else if (rStart >= splitEnd) {
+      rightRuns.push(r);
+    } else {
+      if (rStart < splitStart) {
+        const lt = t.slice(0, splitStart - rStart);
+        if (lt) leftRuns.push({ ...r, text: lt });
+      }
+      if (rEnd > splitEnd) {
+        const rt = t.slice(splitEnd - rStart);
+        if (rt) rightRuns.push({ ...r, text: rt });
+      }
+    }
+  }
+
+  while (leftRuns.length && !leftRuns[leftRuns.length - 1].text.trim()) leftRuns.pop();
+  if (leftRuns.length) {
+    leftRuns[leftRuns.length - 1] = {
+      ...leftRuns[leftRuns.length - 1],
+      text: leftRuns[leftRuns.length - 1].text.replace(/\s+$/, "")
+    };
+  }
+  while (rightRuns.length && !rightRuns[0].text.trim()) rightRuns.shift();
+  if (rightRuns.length) {
+    rightRuns[0] = {
+      ...rightRuns[0],
+      text: rightRuns[0].text.replace(/^\s+/, "")
+    };
+  }
+  if (!leftRuns.length || !rightRuns.length) return null;
+  return { leftRuns, rightRuns };
+}
+
+export function getParagraphFormatting(blk) {
+  const plain = (blk.lines || [])
+    .map(l => l.map(r => (r.isBreak ? "" : r.text)).join(""))
+    .join(" ")
+    .trim();
+  const isSubject = /^(?:विषय\s*[:\-–]|fo"k;\s*[:\-–])/i.test(plain);
+  const isRef = /^(?:संदर्भ\s*[:\-–]?|lanHkZ\s*[:\-–]?)/i.test(plain);
+  const isSalutation = /^(?:महोदय|egksn;|महोदया|egksn;k|मान्यवर|ekU;oj)[,।:]?$/i.test(plain);
+  const isCopyTo = /^(?:प्रतिलिपि|izfrfyfi)/i.test(plain);
+  const isOpeningPara = /^(?:उपरोक्त\s+विषयान्तर्गत|उपर्युक्त\s+विषयान्तर्गत|विषयान्तर्गत|mijks(?:Dr|ä)\s+fo"k;kUrxZr|mi;qZDr\s+fo"k;kUrxZr|fo"k;kUrxZr)/i.test(plain);
+
+  let align = blk.align || "";
+  if (!align && blk.kind === "paragraph" && !isSubject && !isRef && !isSalutation && !isCopyTo) {
+    if (plain.length >= 90 && !/^(?:File\s*:|क्रमांक|Øekad|राजस्थान\s+सरकार|कार्यालय)/i.test(plain)) {
+      align = "justify";
+    }
+  }
+
+  let beforePt = 0;
+  let afterPt = 0;
+  let indentPt = 0;
+  let firstLinePt = 0;
+  if (blk.kind === "heading") {
+    beforePt = 4;
+    afterPt = 3;
+  } else if (blk.align === "right") {
+    beforePt = 24;
+    afterPt = 0;
+  } else if (isSubject) {
+    beforePt = 6;
+    afterPt = 4;
+    indentPt = 36;
+  } else if (isRef) {
+    beforePt = 4;
+    afterPt = 2;
+    indentPt = 36;
+  } else if (isSalutation) {
+    beforePt = 6;
+    afterPt = 4;
+  } else if (isCopyTo) {
+    beforePt = 8;
+    afterPt = 3;
+  } else if (plain.length >= 60 && !/^(?:File\s*:|क्रमांक|Øekad|राजस्थान\s+सरकार|कार्यालय)/i.test(plain)) {
+    afterPt = 6;
+  }
+  if (isOpeningPara && (!blk.align || blk.align === "justify")) {
+    firstLinePt = 36;
+  }
+
+  return { align, beforePt, afterPt, indentPt, firstLinePt };
+}
+
+export function isDuplicateTopRefBlock(blk, kramankText = "", dinankText = "") {
+  const k = (kramankText || "").trim();
+  const d = (dinankText || "").trim();
+  const hasRealRef = (k && !/^क्रमांक\s*[:\-]?\s*_*$/i.test(k)) || (d && !/^दिनांक\s*[:\-]?\s*_*$/i.test(d));
+  if (!hasRealRef) return false;
+  if (blk && blk.kind === "table" && blk.tableRows && blk.tableRows.length === 1 && blk.tableRows[0].length === 2) {
+    const c0 = blk.tableRows[0][0].map(r => r.text).join("").trim();
+    const c1 = blk.tableRows[0][1].map(r => r.text).join("").trim();
+    if (/^(?:File\s*:|Ref\b|No\.|F\.\d|क्रमांक|Øekad)/i.test(c0) && /(?:Date\s*:|दिनांक|fnukad)/i.test(c1)) {
+      return true;
+    }
+  }
+  return Boolean(splitRefDateLineRuns(blk));
+}
+
 export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "", ftrText = "", kramankText = "", dinankText = "", logoDataUrl = "", logoWidth = 140, includeHeaderFooter = true, refOpts = {}) {
   const parts = [];
   const { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdrText, ftrText, logoDataUrl, logoWidth, refOpts);
@@ -471,15 +612,20 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
   for (let i = 0; i < blocks.length; i++) {
     const blk = blocks[i];
     if (blk.kind === "ol_item" || blk.kind === "ul_item") {
+      const prevPlain = i > 0 && blocks[i - 1]?.lines
+        ? blocks[i - 1].lines.map(l => l.map(r => (r.isBreak ? "" : r.text)).join("")).join(" ").trim()
+        : "";
+      const isAfterRef = /^(?:संदर्भ\s*[:\-–]?|lanHkZ\s*[:\-–]?)/i.test(prevPlain);
       const tag = blk.kind === "ol_item" ? "ol" : "ul";
       const items = [];
       while (i < blocks.length && blocks[i].kind === blk.kind) {
         const inner = blocks[i].lines.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join("")).join("<br/>");
-        items.push(`<li style="${markerStyle}margin-bottom:4pt;">${inner}</li>`);
+        items.push(`<li style="${markerStyle}margin-bottom:0pt;">${inner}</li>`);
         i++;
       }
       i--;
-      parts.push(`<${tag} style="${markerStyle}margin-top:4pt;margin-bottom:8pt;">${items.join("")}</${tag}>`);
+      const listIndentCss = isAfterRef ? "margin-left:36pt;padding-left:18pt;" : "";
+      parts.push(`<${tag} style="${markerStyle}margin-top:2pt;margin-bottom:4pt;${listIndentCss}">${items.join("")}</${tag}>`);
       continue;
     }
     if (blk.kind === "hr") {
@@ -487,6 +633,7 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       continue;
     }
     if (blk.kind === "table") {
+      if (i === 0 && isDuplicateTopRefBlock(blk, kramankText, dinankText)) continue;
       const rows = blk.tableRows.map((row, rIdx) => {
         const cTag = (blk.hasHeader && rIdx === 0) ? "th" : "td";
         const bg = cTag === "th" ? "background-color:#f1f5f9;" : "";
@@ -496,15 +643,36 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       parts.push(`<table style="border-collapse:collapse;width:100%;margin-top:6pt;margin-bottom:8pt;">${rows}</table>`);
       continue;
     }
+    if (i < 3) {
+      if (i === 0 && isDuplicateTopRefBlock(blk, kramankText, dinankText)) continue;
+      const splitRef = splitRefDateLineRuns(blk);
+      if (splitRef) {
+        const leftHtml = splitRef.leftRuns.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join("");
+        const rightHtml = splitRef.rightRuns.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join("");
+        parts.push(
+          `<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:none;margin-bottom:6pt;"><tr>` +
+          `<td style="width:58%;border:none;padding:0;text-align:left;vertical-align:top;">${leftHtml}</td>` +
+          `<td style="width:42%;border:none;padding:0;text-align:right;vertical-align:top;">${rightHtml}</td></tr></table>`
+        );
+        continue;
+      }
+    }
+    if (blk.isBlank) {
+      const lineSp = (refOpts && refOpts.lineSpacing) ? refOpts.lineSpacing : "1.15";
+      parts.push(`<p style="margin-top:0pt;margin-bottom:0pt;line-height:${lineSp};">&nbsp;</p>`);
+      continue;
+    }
     const renderedLines = blk.lines.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join(""));
     const inner = renderedLines.map((ln, idx) => (ln || (idx === renderedLines.length - 1 ? "&nbsp;" : ""))).join("<br/>") || "&nbsp;";
-    const alignCss = blk.align === "right"
+    const fmt = getParagraphFormatting(blk);
+    const indentCss = `${fmt.indentPt > 0 ? `margin-left:${fmt.indentPt}pt;` : ""}${fmt.firstLinePt > 0 ? `text-indent:${fmt.firstLinePt}pt;` : ""}`;
+    const alignCss = fmt.align === "right"
       ? "margin-left:52%;text-align:center;"
-      : (blk.align ? `text-align:${blk.align};` : "");
-    const lineSp = (refOpts && refOpts.lineSpacing) ? refOpts.lineSpacing : "1.35";
+      : (fmt.align ? `text-align:${fmt.align};` : "");
+    const lineSp = (refOpts && refOpts.lineSpacing) ? refOpts.lineSpacing : "1.15";
     parts.push(blk.kind === "heading"
-      ? `<p style="margin-top:6pt;margin-bottom:6pt;font-weight:bold;${alignCss}">${inner}</p>`
-      : `<p style="margin-top:0pt;margin-bottom:8pt;line-height:${lineSp};${alignCss}">${inner}</p>`);
+      ? `<p style="margin-top:${fmt.beforePt}pt;margin-bottom:${fmt.afterPt}pt;font-weight:bold;${indentCss}${alignCss}">${inner}</p>`
+      : `<p style="margin-top:${fmt.beforePt}pt;margin-bottom:${fmt.afterPt}pt;line-height:${lineSp};${indentCss}${alignCss}">${inner}</p>`);
   }
   if (includeHeaderFooter && footerHtml) {
     parts.push(footerHtml);
@@ -726,9 +894,27 @@ function toShortEnglishSlug(raw) {
   return picked.join("_").slice(0, 24).replace(/_+$/g, "");
 }
 
-function getStandardDateTag(text) {
-  const dm = /(?:दिनांक|Date|fnukad)\s*[:：\-]*\s*(\d{2})[./-](\d{2})[./-](\d{4})/i.exec(text);
-  if (dm) return `${dm[3]}-${dm[2]}-${dm[1]}`;
+function extractLatestIsoDate(str) {
+  const re = /(\d{2})[./-](\d{2})[./-](\d{4})/g;
+  let best = "";
+  let m;
+  while ((m = re.exec(str || "")) !== null) {
+    const iso = `${m[3]}-${m[2]}-${m[1]}`;
+    if (iso > best) best = iso;
+  }
+  return best;
+}
+
+function getStandardDateTag(text, preferredDate = "") {
+  const prefIso = extractLatestIsoDate(preferredDate);
+  if (prefIso) return prefIso;
+  const labeledMatches = [...(text || "").matchAll(/(?:दिनांक|Date|fnukad)\s*[:：\-]*\s*(\d{2})[./-](\d{2})[./-](\d{4})/gi)];
+  if (labeledMatches.length) {
+    const latestLabeled = labeledMatches.map(m => `${m[3]}-${m[2]}-${m[1]}`).sort().pop();
+    if (latestLabeled) return latestLabeled;
+  }
+  const anyLatest = extractLatestIsoDate(text);
+  if (anyLatest) return anyLatest;
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
@@ -736,9 +922,9 @@ function getStandardDateTag(text) {
   return `${y}-${m}-${d}`;
 }
 
-export function suggestFilename(rawText, ext = ".doc") {
+export function suggestFilename(rawText, ext = ".doc", preferredDate = "") {
   const text = (rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const dateTag = getStandardDateTag(text);
+  const dateTag = getStandardDateTag(text, preferredDate);
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
   if (!lines.length) return `Uni2DevLys_Doc_${dateTag}${ext}`;
 

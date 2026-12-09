@@ -39,7 +39,7 @@ import {
   getSavedSignature,
   saveSignatureData
 } from "./core/storage.js";
-import { AI_PROVIDERS, fetchAvailableModels, generateLetterWithAI } from "./core/ai-writer.js";
+import { AI_PROVIDERS, DEFAULT_AI_OFFICE_RULES, fetchAvailableModels, generateLetterWithAI } from "./core/ai-writer.js";
 
 // ---- DOM Elements ----
 const inputEl = document.getElementById("inputEditor");
@@ -147,13 +147,23 @@ function getHeaderFooter() {
     bold: chkRefBoldEl.checked,
     line: chkRefLineEl.checked,
     size: parseInt(refSizeEl.value, 10) || 14,
-    lineSpacing: lineSpacingEl.value || "1.35",
+    lineSpacing: lineSpacingEl.value || "1.15",
     hdrLine: chkHdrLineEl ? chkHdrLineEl.checked : true,
     ftrLine: chkFtrLineEl ? chkFtrLineEl.checked : true,
     hdrLineHeight: hdrInputEl.dataset.lineHeight || "1.25",
     ftrLineHeight: ftrInputEl.dataset.lineHeight || "1.25"
   };
-  if (!chkTemplateEl.checked) return ["", "", "", "", "", 140, refOpts];
+  if (!chkTemplateEl.checked) {
+    return [
+      "",
+      "",
+      chkRefRowEl.checked ? kramankInputEl.value : "",
+      chkRefRowEl.checked ? dinankInputEl.value : "",
+      "",
+      140,
+      refOpts
+    ];
+  }
   return [
     hdrInputEl.innerHTML,
     ftrInputEl.innerHTML,
@@ -309,13 +319,14 @@ function applyProfileToUi(prof) {
   kramankInputEl.value = typeof prof.kramank === "string" ? prof.kramank : "क्रमांक : ____________";
   dinankInputEl.value = typeof prof.dinank === "string" ? prof.dinank : "दिनांक : ____________";
   chkRefRowEl.checked = typeof prof.refRow === "boolean" ? prof.refRow : true;
+  if (typeof syncQuickRefInputs === "function") syncQuickRefInputs();
   chkRefBoldEl.checked = Boolean(prof.refBold);
   chkRefLineEl.checked = Boolean(prof.refLine);
   refSizeEl.value = prof.refSize || 14;
   chkAutoJustifyEl.checked = typeof prof.autoJustify === "boolean" ? prof.autoJustify : true;
   chkAutoSigEl.checked = typeof prof.autoSig === "boolean" ? prof.autoSig : true;
   overridesInputEl.value = typeof prof.overrides === "string" ? prof.overrides : "";
-  lineSpacingEl.value = prof.lineSpacing || "1.35";
+  lineSpacingEl.value = prof.lineSpacing || "1.15";
   headerLogoDataUrl = prof.logoDataUrl || "";
   logoWidthEl.value = prof.logoWidth || 140;
   if (prof.hindiFont) document.getElementById("hindiFont").value = prof.hindiFont;
@@ -450,8 +461,56 @@ function recompute(skipSave = false) {
   }
   previewEl.innerHTML = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, true, refOpts);
 
+  updatePageFitIndicator();
   updatePlaceholdersButton();
   if (!skipSave) scheduleAutoSave();
+}
+
+const pageFitBadgeEl = document.getElementById("pageFitBadge");
+const btnFitOnePageEl = document.getElementById("btnFitOnePage");
+
+function updatePageFitIndicator() {
+  if (!previewEl || !pageFitBadgeEl) return;
+  const h = previewEl.scrollHeight || 0;
+  const singlePagePx = 1135;
+  if (h <= singlePagePx) {
+    pageFitBadgeEl.textContent = "📄 1 Page";
+    pageFitBadgeEl.className = "page-fit-badge ok";
+    if (btnFitOnePageEl) btnFitOnePageEl.style.display = "none";
+  } else {
+    const estPages = Math.max(2, Math.ceil(h / 1122));
+    pageFitBadgeEl.textContent = `⚠️ ${estPages} Pages`;
+    pageFitBadgeEl.className = "page-fit-badge warn";
+    if (btnFitOnePageEl) btnFitOnePageEl.style.display = "inline-block";
+  }
+}
+
+if (btnFitOnePageEl) {
+  btnFitOnePageEl.addEventListener("click", () => {
+    const lsSteps = ["1.5", "1.35", "1.15", "1.05", "1.0"];
+    const hSizeEl = document.getElementById("hindiSize");
+    const eSizeEl = document.getElementById("engSize");
+    let safety = 0;
+    while (previewEl.scrollHeight > 1135 && safety++ < 8) {
+      const curLs = lineSpacingEl.value || "1.15";
+      const lsIdx = lsSteps.indexOf(curLs);
+      if (lsIdx >= 0 && lsIdx < lsSteps.length - 1) {
+        lineSpacingEl.value = lsSteps[lsIdx + 1];
+      } else {
+        const hs = parseFloat(hSizeEl.value) || 14;
+        const es = parseFloat(eSizeEl.value) || 12;
+        if (hs > 11) {
+          hSizeEl.value = String(hs - 1);
+          eSizeEl.value = String(Math.max(9.5, es - 0.5));
+        } else {
+          break;
+        }
+      }
+      recompute(true);
+    }
+    saveTemplateAndRecompute(false);
+    setStatus(previewEl.scrollHeight <= 1135 ? "Adjusted spacing/font to fit cleanly on 1 A4 page." : "Tightened spacing to minimum compact fit.");
+  });
 }
 
 function setEditorFromMarkdown(mdText) {
@@ -467,6 +526,7 @@ previewZoomEl.addEventListener("change", () => {
 
 // ---- Smart Dropdown Menus ----
 const menuPairs = [
+  ["btnRefMenu", "refMenu"],
   ["btnFontsMenu", "fontsMenu"],
   ["btnExportMenu", "exportMenu"],
   ["btnToolsMenu", "toolsMenu"]
@@ -474,7 +534,13 @@ const menuPairs = [
 
 function closeAllDropdowns(exceptId = null) {
   menuPairs.forEach(([, menuId]) => {
-    if (menuId !== exceptId) document.getElementById(menuId)?.classList.remove("open");
+    if (menuId !== exceptId) {
+      const m = document.getElementById(menuId);
+      if (m) {
+        m.classList.remove("open");
+        if (menuId === "refMenu") m.style.display = "none";
+      }
+    }
   });
 }
 
@@ -486,11 +552,14 @@ menuPairs.forEach(([btnId, menuId]) => {
     e.stopPropagation();
     const isOpen = menu.classList.contains("open");
     closeAllDropdowns();
-    if (!isOpen) menu.classList.add("open");
+    if (!isOpen) {
+      menu.classList.add("open");
+      if (menuId === "refMenu") menu.style.display = "block";
+    }
   });
   menu.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (e.target.closest("button") && menuId !== "fontsMenu") {
+    if (e.target.closest("button") && menuId !== "fontsMenu" && menuId !== "refMenu") {
       menu.classList.remove("open");
     }
   });
@@ -797,7 +866,62 @@ lineSpacingEl.addEventListener("change", () => saveTemplateAndRecompute(false));
 document.getElementById("btnOpenTpl").addEventListener("click", () => { tplModalEl.style.display = "flex"; });
 document.getElementById("btnCloseTpl").addEventListener("click", () => { tplModalEl.style.display = "none"; });
 
-document.getElementById("btnIncKramank").addEventListener("click", () => {
+const quickKramankEl = document.getElementById("quickKramankInput");
+const quickDinankEl = document.getElementById("quickDinankInput");
+const quickChkRefRowEl = document.getElementById("quickChkRefRow");
+const filePresetSelectEl = document.getElementById("filePresetSelect");
+const FILE_PRESETS_KEY = "uni2devlys_file_presets_v1";
+const DEFAULT_FILE_PRESETS = [
+  "File : F.9(1)(1)E-MITRA/DOIT&C/2023-00060-4218653",
+  "क्रमांक : F.9(1)(1)E-MITRA/DOIT&C/2026/",
+  "क्रमांक : ____________"
+];
+
+function updateRefMenuLabel() {
+  const btn = document.getElementById("btnRefMenu");
+  if (!btn) return;
+  const k = (kramankInputEl.value || "").trim();
+  const isDefault = !k || /^क्रमांक\s*[:\-]?\s*_*$/i.test(k);
+  if (!chkRefRowEl.checked || isDefault) {
+    btn.textContent = "📋 File / Ref No. ▾";
+    return;
+  }
+  const tail = k.length > 16 ? `...${k.slice(-12)}` : k;
+  btn.textContent = `📋 ${tail} ▾`;
+}
+
+function syncQuickRefInputs() {
+  if (quickKramankEl) quickKramankEl.value = kramankInputEl.value;
+  if (quickDinankEl) quickDinankEl.value = dinankInputEl.value;
+  if (quickChkRefRowEl) quickChkRefRowEl.checked = chkRefRowEl.checked;
+  updateRefMenuLabel();
+}
+
+function loadFilePresets() {
+  try {
+    const raw = localStorage.getItem(FILE_PRESETS_KEY);
+    const arr = raw ? JSON.parse(raw) : DEFAULT_FILE_PRESETS;
+    return Array.isArray(arr) && arr.length ? arr : [...DEFAULT_FILE_PRESETS];
+  } catch {
+    return [...DEFAULT_FILE_PRESETS];
+  }
+}
+
+function renderFilePresets() {
+  if (!filePresetSelectEl) return;
+  const presets = loadFilePresets();
+  filePresetSelectEl.innerHTML = '<option value="">-- Choose saved File No. --</option>';
+  presets.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p;
+    opt.textContent = p;
+    filePresetSelectEl.appendChild(opt);
+  });
+}
+renderFilePresets();
+syncQuickRefInputs();
+
+function incrementKramankValue() {
   const val = kramankInputEl.value;
   const m = /(\d+)(\D*)$/.exec(val);
   if (m) {
@@ -806,16 +930,78 @@ document.getElementById("btnIncKramank").addEventListener("click", () => {
   } else {
     kramankInputEl.value = `${val.replace(/_+$/, "").trim()} 01`;
   }
+  syncQuickRefInputs();
   saveTemplateAndRecompute(false);
-});
+}
 
-document.getElementById("btnTodayDate").addEventListener("click", () => {
+function setTodayDinankValue() {
   const d = new Date();
   const dd = String(d.getDate()).padStart(2, "0");
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const yyyy = d.getFullYear();
   dinankInputEl.value = `दिनांक : ${dd}.${mm}.${yyyy}`;
+  syncQuickRefInputs();
   saveTemplateAndRecompute(false);
+}
+
+document.getElementById("btnIncKramank").addEventListener("click", incrementKramankValue);
+document.getElementById("btnTodayDate").addEventListener("click", setTodayDinankValue);
+
+if (quickKramankEl) {
+  quickKramankEl.addEventListener("input", () => {
+    kramankInputEl.value = quickKramankEl.value;
+    saveTemplateAndRecompute(false);
+  });
+}
+if (quickDinankEl) {
+  quickDinankEl.addEventListener("input", () => {
+    dinankInputEl.value = quickDinankEl.value;
+    saveTemplateAndRecompute(false);
+  });
+}
+if (quickChkRefRowEl) {
+  quickChkRefRowEl.addEventListener("change", () => {
+    chkRefRowEl.checked = quickChkRefRowEl.checked;
+    saveTemplateAndRecompute(false);
+  });
+}
+kramankInputEl.addEventListener("input", syncQuickRefInputs);
+dinankInputEl.addEventListener("input", syncQuickRefInputs);
+chkRefRowEl.addEventListener("change", syncQuickRefInputs);
+
+document.getElementById("btnQuickIncKramank")?.addEventListener("click", incrementKramankValue);
+document.getElementById("btnQuickTodayDate")?.addEventListener("click", setTodayDinankValue);
+document.getElementById("btnQuickSignedDate")?.addEventListener("click", () => {
+  dinankInputEl.value = "Salumber Date: Signed Date";
+  syncQuickRefInputs();
+  saveTemplateAndRecompute(false);
+});
+filePresetSelectEl?.addEventListener("change", () => {
+  if (!filePresetSelectEl.value) return;
+  kramankInputEl.value = filePresetSelectEl.value;
+  chkRefRowEl.checked = true;
+  syncQuickRefInputs();
+  saveTemplateAndRecompute(false);
+});
+document.getElementById("btnSaveFilePreset")?.addEventListener("click", () => {
+  const val = (quickKramankEl?.value || kramankInputEl.value || "").trim();
+  if (!val) return;
+  const presets = loadFilePresets();
+  if (!presets.includes(val)) {
+    presets.unshift(val);
+    localStorage.setItem(FILE_PRESETS_KEY, JSON.stringify(presets.slice(0, 25)));
+    renderFilePresets();
+  }
+  if (filePresetSelectEl) filePresetSelectEl.value = val;
+  setStatus("Saved File No. preset.");
+});
+document.getElementById("btnDelFilePreset")?.addEventListener("click", () => {
+  const sel = filePresetSelectEl?.value;
+  if (!sel) return;
+  const presets = loadFilePresets().filter(p => p !== sel);
+  localStorage.setItem(FILE_PRESETS_KEY, JSON.stringify(presets));
+  renderFilePresets();
+  setStatus("Deleted File No. preset.");
 });
 
 document.getElementById("btnExportTpl").addEventListener("click", async () => {
@@ -1332,7 +1518,7 @@ document.getElementById("btnDownloadDocx").addEventListener("click", async () =>
       refOpts,
       marginsMm: getPageMarginsMm()
     });
-    const filename = suggestFilename(inputEl.innerText || "", ".docx");
+    const filename = suggestFilename(inputEl.innerText || "", ".docx", chkRefRowEl.checked ? dinankInputEl.value : "");
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -1372,7 +1558,7 @@ document.getElementById("btnDownloadDoc").addEventListener("click", () => {
     `<style>@page Section1 { size: 210mm 297mm; margin: ${topMargin} ${m.right}mm ${botMargin} ${m.left}mm; mso-header-margin: 8mm; mso-footer-margin: 8mm; ${pageRefs} } div.Section1 { page: Section1; }</style>` +
     `</head><body><div class="Section1">${bodyHtml}</div></body></html>`;
 
-  const filename = suggestFilename(inputEl.innerText || "", ".doc");
+  const filename = suggestFilename(inputEl.innerText || "", ".doc", chkRefRowEl.checked ? dinankInputEl.value : "");
   let blob;
   if (hasHf || (logo && logo.includes(","))) {
     const boundary = "----=_NextPart_Uni2DevLys_001";
@@ -1552,6 +1738,20 @@ function toggleFindBar(show) {
   if (show) findInputEl.focus();
 }
 document.getElementById("fmtFind").addEventListener("click", () => toggleFindBar(findBarEl.style.display === "none"));
+document.getElementById("btnCleanBlankLines")?.addEventListener("click", () => {
+  let removed = 0;
+  [...inputEl.children].forEach(el => {
+    const tag = el.tagName;
+    if ((tag === "P" || tag === "DIV") && !el.querySelector("img,table") && !el.textContent.replace(/\u00a0/g, "").trim()) {
+      el.remove();
+      removed++;
+    }
+  });
+  // Also collapse consecutive <br> inside blocks
+  inputEl.innerHTML = inputEl.innerHTML.replace(/(<br\s*\/?>\s*){2,}/gi, "<br>");
+  recompute();
+  setStatus(removed ? `Cleaned ${removed} empty blank line(s).` : "Cleaned extra spacing.");
+});
 document.getElementById("btnCloseFind").addEventListener("click", () => toggleFindBar(false));
 document.getElementById("btnReplaceOne").addEventListener("click", () => {
   const q = findInputEl.value;
@@ -1985,14 +2185,16 @@ function initAiAssistant() {
   const btnAttachRef = document.getElementById("btnAiAttachRef");
   const btnClearRef = document.getElementById("btnAiClearRef");
   const refListEl = document.getElementById("aiRefList");
+  const dropZoneEl = document.getElementById("aiDropZone");
+  const chkDigitalSigEl = document.getElementById("chkAiDigitalSigSpace");
+  const chkCopySealEl = document.getElementById("chkAiCopySeal");
+  const customRulesEl = document.getElementById("aiCustomRulesInput");
+  const sampleLetterEl = document.getElementById("aiSampleLetterInput");
+  const btnLoadDefaultRules = document.getElementById("btnAiLoadDefaultRules");
+  const btnSaveRules = document.getElementById("btnAiSaveRules");
+  const rulesSavedMsgEl = document.getElementById("aiRulesSavedMsg");
 
-  const trainBadgeEl = document.getElementById("aiTrainBadge");
-  const trainUseEl = document.getElementById("chkAiUseTraining");
-  const trainRulesEl = document.getElementById("aiTrainRulesInput");
-  const trainSamplesListEl = document.getElementById("aiTrainSamplesList");
-  const trainFileEl = document.getElementById("aiTrainFileInput");
-
-  let refItems = [];
+  let aiAttachments = [];
   let cachedProviderModels = {};
   let aiTrainingData = { enabled: true, styleRules: "", samples: [] };
 
@@ -2030,6 +2232,67 @@ function initAiAssistant() {
     aiTrainingData.styleRules = trainRulesEl ? trainRulesEl.value : "";
     await saveAiTraining(aiTrainingData);
   }
+
+  function loadAiTrainingRules() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("uni2devlys_ai_rules_v1") || "null");
+      if (saved) {
+        customRulesEl.value = typeof saved.customRules === "string" ? saved.customRules : DEFAULT_AI_OFFICE_RULES;
+        sampleLetterEl.value = saved.sampleLetter || "";
+        chkDigitalSigEl.checked = saved.includeDigitalSigSpace !== false;
+        chkCopySealEl.checked = saved.includeCopyToSeal !== false;
+        return;
+      }
+    } catch (_) {}
+    customRulesEl.value = DEFAULT_AI_OFFICE_RULES;
+    sampleLetterEl.value = "";
+    chkDigitalSigEl.checked = true;
+    chkCopySealEl.checked = true;
+  }
+
+  function saveAiTrainingRules(showToast = false) {
+    try {
+      localStorage.setItem("uni2devlys_ai_rules_v1", JSON.stringify({
+        customRules: customRulesEl.value,
+        sampleLetter: sampleLetterEl.value,
+        includeDigitalSigSpace: chkDigitalSigEl.checked,
+        includeCopyToSeal: chkCopySealEl.checked
+      }));
+      if (showToast) {
+        statusAiEl.textContent = "✓ AI training rules & sample letter saved locally.";
+        if (rulesSavedMsgEl) {
+          rulesSavedMsgEl.textContent = "✓ Saved locally!";
+          setTimeout(() => { rulesSavedMsgEl.textContent = ""; }, 2500);
+        }
+        if (btnSaveRules) {
+          const orig = btnSaveRules.textContent;
+          btnSaveRules.textContent = "✓ Saved!";
+          setTimeout(() => { btnSaveRules.textContent = orig; }, 1600);
+        }
+      }
+    } catch (err) {
+      if (rulesSavedMsgEl) rulesSavedMsgEl.textContent = `✗ Save failed: ${err.message}`;
+      statusAiEl.textContent = `✗ Could not save training rules: ${err.message}`;
+    }
+  }
+  loadAiTrainingRules();
+  if (btnLoadDefaultRules) {
+    btnLoadDefaultRules.addEventListener("click", () => {
+      customRulesEl.value = DEFAULT_AI_OFFICE_RULES;
+      chkDigitalSigEl.checked = true;
+      chkCopySealEl.checked = true;
+      saveAiTrainingRules(true);
+    });
+  }
+  if (btnSaveRules) {
+    btnSaveRules.addEventListener("click", () => saveAiTrainingRules(true));
+  }
+  [customRulesEl, sampleLetterEl].forEach(el => {
+    if (el) el.addEventListener("input", () => saveAiTrainingRules(false));
+  });
+  [chkDigitalSigEl, chkCopySealEl].forEach(el => {
+    if (el) el.addEventListener("change", () => saveAiTrainingRules(false));
+  });
 
   function renderModelOptions(models, selectedModel = "") {
     const q = (modelFilterEl ? modelFilterEl.value : "").trim().toLowerCase();
@@ -2089,51 +2352,50 @@ function initAiAssistant() {
     });
   }
 
-  function renderRefList() {
+  function renderAttachments() {
     if (!refListEl) return;
     refListEl.innerHTML = "";
-    if (!refItems.length) {
+    if (!aiAttachments.length) {
       refListEl.style.display = "none";
       btnClearRef.style.display = "none";
       return;
     }
     refListEl.style.display = "flex";
     btnClearRef.style.display = "inline-block";
-    refItems.forEach((item, idx) => {
-      const card = document.createElement("div");
-      card.style.cssText = "display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:5px 8px;";
-      if (item.kind === "image" && item.dataUrl) {
+    aiAttachments.forEach((att, idx) => {
+      const chip = document.createElement("div");
+      chip.style.cssText = "display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;font-size:12px;max-width:260px;";
+      if (att.kind === "image" && att.dataUrl) {
         const img = document.createElement("img");
-        img.src = item.dataUrl;
-        img.style.cssText = "max-height:46px;max-width:80px;border-radius:4px;border:1px solid #cbd5e1;";
-        card.appendChild(img);
+        img.src = att.dataUrl;
+        img.style.cssText = "max-height:36px;max-width:56px;border-radius:4px;border:1px solid #e2e8f0;";
+        chip.appendChild(img);
       }
       const lbl = document.createElement("span");
-      lbl.style.cssText = "color:#0f172a;font-weight:600;font-size:12px;";
-      lbl.textContent = item.kind === "image"
-        ? `${item.name} (${item.width}×${item.height})`
-        : `📄 ${item.name} (${item.text.length} chars)`;
+      lbl.textContent = att.label;
+      lbl.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#0f172a;";
+      lbl.title = att.name;
       const rm = document.createElement("button");
       rm.type = "button";
       rm.textContent = "✕";
-      rm.title = "Remove attachment";
-      rm.style.cssText = "padding:1px 6px;color:#dc2626;font-size:11px;";
+      rm.style.cssText = "padding:1px 5px;font-size:11px;color:#dc2626;border:none;background:transparent;cursor:pointer;";
       rm.addEventListener("click", () => {
-        refItems.splice(idx, 1);
-        renderRefList();
+        aiAttachments.splice(idx, 1);
+        renderAttachments();
       });
-      card.append(lbl, rm);
-      refListEl.appendChild(card);
+      chip.appendChild(lbl);
+      chip.appendChild(rm);
+      refListEl.appendChild(chip);
     });
   }
 
   function clearReference() {
-    refItems = [];
+    aiAttachments = [];
     refFileEl.value = "";
-    renderRefList();
+    renderAttachments();
   }
 
-  function attachImageBlob(fileOrBlob, name = "pasted-screenshot.png") {
+  function attachImageBlob(fileOrBlob, name = `screenshot-${aiAttachments.length + 1}.png`) {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -2149,18 +2411,16 @@ function initAiAssistant() {
           const mimeType = "image/jpeg";
           const dataUrl = canvas.toDataURL(mimeType, 0.88);
           const base64 = dataUrl.split(",")[1] || "";
-          refItems.push({
-            id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          aiAttachments.push({
             kind: "image",
             name,
+            label: `${name} (${canvas.width}×${canvas.height})`,
             mimeType,
             base64,
-            dataUrl,
-            width: canvas.width,
-            height: canvas.height
+            dataUrl
           });
-          renderRefList();
-          statusAiEl.textContent = `Attached ${refItems.length} reference file(s)/image(s).`;
+          renderAttachments();
+          statusAiEl.textContent = `Attached ${aiAttachments.length} file(s)/screenshot(s) for AI reference.`;
           resolve();
         };
         img.onerror = () => resolve();
@@ -2185,16 +2445,23 @@ function initAiAssistant() {
         const tmp = new DOMParser().parseFromString(extracted, "text/html");
         extracted = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
       }
-      refItems.push({
-        id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      const clean = extracted.trim();
+      aiAttachments.push({
         kind: "doc",
         name: file.name,
-        text: extracted.trim()
+        label: `${file.name} (${clean.length} chars)`,
+        text: clean
       });
-      renderRefList();
-      statusAiEl.textContent = `Attached ${refItems.length} reference file(s)/image(s).`;
+      renderAttachments();
+      statusAiEl.textContent = `Attached ${aiAttachments.length} file(s)/screenshot(s) for AI reference.`;
     } catch (err) {
       statusAiEl.textContent = `Could not read ${file.name}: ${err.message}`;
+    }
+  }
+
+  async function handleMultipleReferenceFiles(fileList) {
+    for (const f of Array.from(fileList || [])) {
+      await handleReferenceFile(f);
     }
   }
 
@@ -2297,31 +2564,57 @@ function initAiAssistant() {
 
   btnOpen.addEventListener("click", () => {
     closeAllDropdowns();
+    const selText = (window.getSelection ? window.getSelection().toString() : "").trim();
+    if (selText && selText.length >= 15) {
+      docTypeEl.value = "polish";
+      if (!promptEl.value.trim()) {
+        promptEl.value = `Improve and format this selected text cleanly:\n\n${selText}`;
+      }
+    }
     aiModalEl.style.display = "flex";
+  });
+
+  document.querySelectorAll(".ai-chip-btn").forEach(chip => {
+    chip.addEventListener("click", () => {
+      if (chip.dataset.doctype) docTypeEl.value = chip.dataset.doctype;
+      if (chip.dataset.prompt) promptEl.value = chip.dataset.prompt;
+      promptEl.focus();
+    });
   });
   document.getElementById("btnCloseAi").addEventListener("click", () => {
     aiModalEl.style.display = "none";
   });
 
   btnAttachRef.addEventListener("click", () => refFileEl.click());
-  refFileEl.addEventListener("change", async (e) => {
-    const files = [...(e.target.files || [])];
-    for (const f of files) {
-      await handleReferenceFile(f);
+  refFileEl.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length) {
+      handleMultipleReferenceFiles(e.target.files);
+      e.target.value = "";
     }
-    refFileEl.value = "";
   });
   btnClearRef.addEventListener("click", clearReference);
+
+  if (dropZoneEl) {
+    dropZoneEl.addEventListener("dragover", (e) => { e.preventDefault(); dropZoneEl.style.background = "#e0f2fe"; });
+    dropZoneEl.addEventListener("dragleave", () => { dropZoneEl.style.background = "#f8fafc"; });
+    dropZoneEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZoneEl.style.background = "#f8fafc";
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleMultipleReferenceFiles(e.dataTransfer.files);
+      }
+    });
+  }
 
   aiModalEl.addEventListener("paste", (e) => {
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
+    let handled = false;
     for (const item of items) {
       if (item.type && item.type.startsWith("image/")) {
-        e.preventDefault();
+        if (!handled) { e.preventDefault(); handled = true; }
         const blob = item.getAsFile();
-        if (blob) attachImageBlob(blob, "pasted-screenshot.png");
-        break;
+        if (blob) attachImageBlob(blob, `screenshot-${aiAttachments.length + 1}.png`);
       }
     }
   });
@@ -2350,7 +2643,9 @@ function initAiAssistant() {
     statusAiEl.textContent = "Generating Hindi letter with AI...";
     try {
       await persistSettings();
-      await persistTraining();
+      saveAiTrainingRules(false);
+      const refDocs = aiAttachments.filter(a => a.kind === "doc").map(a => ({ name: a.name, text: a.text }));
+      const refImgs = aiAttachments.filter(a => a.kind === "image");
       const draft = await generateLetterWithAI({
         provider: providerEl.value,
         apiKey: apiKeyEl.value,
@@ -2359,10 +2654,13 @@ function initAiAssistant() {
         docType: docTypeEl.value,
         prompt: promptEl.value,
         currentText: inputEl.innerText || "",
-        referenceDocs: refItems.filter(i => i.kind === "doc"),
-        referenceImages: refItems.filter(i => i.kind === "image"),
+        referenceTexts: refDocs,
+        referenceImages: refImgs,
         usePlaceholders: placeholdersEl.checked,
-        training: aiTrainingData
+        customRules: customRulesEl ? customRulesEl.value : "",
+        sampleLetter: sampleLetterEl ? sampleLetterEl.value : "",
+        includeDigitalSigSpace: chkDigitalSigEl ? chkDigitalSigEl.checked : true,
+        includeCopyToSeal: chkCopySealEl ? chkCopySealEl.checked : true
       });
       outputEl.value = draft;
       statusAiEl.textContent = "✓ Draft ready! Review or edit below, then insert into editor.";

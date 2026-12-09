@@ -47,7 +47,22 @@ const DOC_TYPE_HINTS = {
   translate_hi: "Translate the provided English text/document into formal official Hindi while keeping technical terms, IDs, codes, URLs, and numbers in English."
 };
 
-export function buildSystemPrompt(docType = "official_letter", usePlaceholders = false, training = null) {
+export const DEFAULT_AI_OFFICE_RULES = [
+  "Follow official Rajasthan Government / Department correspondence procedure strictly:",
+  "1. Include proper **क्रमांक** & **दिनांक** (or keep clean if Letterpad handles it), **प्रति,** (Recipient), **विषय:** (Subject in bold), **संदर्भ:** (if applicable), and **महोदय,**.",
+  "2. Write crisp, formal administrative Hindi with numbered action points (1., 2., 3.) and keep English technical terms, URLs, codes, and IDs in English.",
+  "3. End main body with an issuing officer Seal & Signature block on the right (leaving space above the name/designation for Digital Signature / e-Sign).",
+  "4. Include a **प्रतिलिपि :** (Copy To) section with numbered recipients (including 'कार्यालय प्रति।').",
+  "5. After the Copy To (प्रतिलिपि) list, also include the Seal & Signature block (हस्ताक्षर एवं मोहर) on the right side."
+].join("\n");
+
+export function buildSystemPrompt(docType = "official_letter", usePlaceholders = false, opts = {}) {
+  const cfg = opts || {};
+  const customRules = cfg.customRules || (cfg.enabled !== false ? cfg.styleRules : "") || "";
+  const sampleLetter = cfg.sampleLetter || "";
+  const includeDigitalSigSpace = cfg.includeDigitalSigSpace !== false;
+  const includeCopyToSeal = cfg.includeCopyToSeal !== false;
+  const samples = cfg.enabled !== false && Array.isArray(cfg.samples) ? cfg.samples : [];
   const hint = DOC_TYPE_HINTS[docType] || DOC_TYPE_HINTS.official_letter;
   const placeholderRule = usePlaceholders
     ? "Where specific names, dates, or office details are missing, use clean {{placeholder_name}} tags (e.g., {{कार्यालय_नाम}}, {{दिनांक}}, {{विषय}})."
@@ -57,43 +72,55 @@ export function buildSystemPrompt(docType = "official_letter", usePlaceholders =
     "You are an expert Indian/Rajasthan government and office correspondence drafter.",
     `Task style: ${hint}`,
     "Output ONLY clean Unicode Hindi (Devanagari) mixed with English technical terms, numbers, codes, emails, and IDs where appropriate.",
-    "Format the letter cleanly using simple Markdown: # or **bold** for headings/labels (like विषय:, संदर्भ:), 1. 2. for numbered points, and Markdown tables if tabular data is needed.",
-    placeholderRule,
-    "Do NOT wrap your output in ```markdown code fences, and do NOT include conversational preamble or explanations—output only the letter content."
+    "Format the letter cleanly using simple Markdown: # or **bold** for headings/labels (like विषय:, संदर्भ:, प्रतिलिपि :), 1. 2. for numbered points, and Markdown tables if tabular data is needed.",
+    placeholderRule
   ];
 
-  if (training && training.enabled !== false) {
-    if (training.styleRules && training.styleRules.trim()) {
-      lines.push(`\nOffice Style & Training Rules (follow strictly):\n${training.styleRules.trim().slice(0, 4000)}`);
-    }
-    if (Array.isArray(training.samples) && training.samples.length) {
-      const sorted = [...training.samples].sort((a, b) => (b.docType === docType ? 1 : 0) - (a.docType === docType ? 1 : 0));
-      const picked = sorted.slice(0, 3);
-      lines.push("\nTrained Reference Examples from this office (match this tone, structure, and phrasing):");
-      picked.forEach((s, idx) => {
-        lines.push(`--- Example ${idx + 1}: ${s.title || s.docType || "Sample"} ---\n${(s.text || "").trim().slice(0, 3500)}`);
-      });
-    }
+  if (includeDigitalSigSpace) {
+    lines.push("Leave 2-3 blank lines above the issuing officer's name/designation/office block so there is empty space for a Digital Signature / e-Sign. Do NOT write placeholder text like '(डिजिटल हस्ताक्षर)' or '[Digital Signature]'.");
+  }
+  if (includeCopyToSeal) {
+    lines.push("Include a **प्रतिलिपि :** (Copy To) numbered list at the end, followed by a second Seal & Signature block (अधिकारी का नाम/पदनाम व कार्यालय) below the Copy To list.");
+  }
+  if (customRules && customRules.trim()) {
+    lines.push(`Office Procedure & Training Rules:\n${customRules.trim().slice(0, 4000)}`);
+  }
+  if (sampleLetter && sampleLetter.trim()) {
+    lines.push(`Follow the tone, structure, and formatting of this ideal reference letter:\n---\n${sampleLetter.trim().slice(0, 8000)}\n---`);
+  }
+  if (samples.length) {
+    const sorted = [...samples].sort((a, b) => (b.docType === docType ? 1 : 0) - (a.docType === docType ? 1 : 0));
+    lines.push("\nTrained Reference Examples from this office (match this tone, structure, and phrasing):");
+    sorted.slice(0, 3).forEach((s, idx) => {
+      lines.push(`--- Example ${idx + 1}: ${s.title || s.docType || "Sample"} ---\n${(s.text || "").trim().slice(0, 3500)}`);
+    });
   }
 
+  lines.push("Do NOT wrap your output in ```markdown code fences, and do NOT include conversational preamble or explanations—output only the letter content.");
   return lines.join("\n");
 }
 
-export function buildUserInstruction({ docType, prompt, currentText, referenceText, referenceDocs }) {
+export function buildUserInstruction({ docType, prompt, currentText, referenceText, referenceDocs = [], referenceTexts = [] }) {
   const parts = [];
   if (prompt && prompt.trim()) {
     parts.push(`User instruction:\n${prompt.trim()}`);
   }
-  const docs = Array.isArray(referenceDocs) && referenceDocs.length
-    ? referenceDocs
-    : (referenceText && referenceText.trim() ? [{ name: "Reference Document", text: referenceText.trim() }] : []);
-  if (docs.length) {
-    let remaining = 40000;
-    docs.forEach((doc, idx) => {
-      if (!doc?.text || !doc.text.trim() || remaining <= 0) return;
-      const chunk = doc.text.trim().slice(0, remaining);
-      remaining -= chunk.length;
-      parts.push(`Reference document ${idx + 1} (${doc.name || "Document"}):\n---\n${chunk}\n---`);
+  const allRefs = [];
+  if (referenceText && referenceText.trim()) {
+    allRefs.push({ name: "Reference Document", text: referenceText.trim() });
+  }
+  const extraDocs = Array.isArray(referenceDocs) && referenceDocs.length ? referenceDocs : referenceTexts;
+  if (Array.isArray(extraDocs)) {
+    extraDocs.forEach((r, idx) => {
+      if (r && r.text && r.text.trim()) {
+        allRefs.push({ name: r.name || `Document ${idx + 1}`, text: r.text.trim() });
+      }
+    });
+  }
+  if (allRefs.length) {
+    const budgetPerDoc = Math.max(4000, Math.floor(40000 / allRefs.length));
+    allRefs.forEach((r, idx) => {
+      parts.push(`Reference document ${idx + 1} (${r.name}):\n---\n${r.text.slice(0, budgetPerDoc)}\n---`);
     });
   }
   if ((docType === "polish" || docType === "translate_hi") && currentText && currentText.trim()) {
@@ -116,26 +143,43 @@ export function buildAiRequest({
   currentText = "",
   referenceText = "",
   referenceDocs = [],
+  referenceTexts = [],
   referenceImage = null,
   referenceImages = [],
   usePlaceholders = false,
-  customBaseUrl = "",
-  training = null
+  customRules = "",
+  sampleLetter = "",
+  includeDigitalSigSpace = true,
+  includeCopyToSeal = true,
+  training = null,
+  customBaseUrl = ""
 }) {
   const key = (apiKey || "").trim();
   if (!key) throw new Error("Please enter an API key first.");
 
-  const imgs = Array.isArray(referenceImages) && referenceImages.length
-    ? referenceImages.filter(img => img && (img.base64 || img.dataUrl))
-    : (referenceImage && (referenceImage.base64 || referenceImage.dataUrl) ? [referenceImage] : []);
+  const allImages = [];
+  if (referenceImage && (referenceImage.base64 || referenceImage.dataUrl)) {
+    allImages.push(referenceImage);
+  }
+  if (Array.isArray(referenceImages)) {
+    referenceImages.forEach(img => {
+      if (img && (img.base64 || img.dataUrl)) allImages.push(img);
+    });
+  }
 
-  const systemPrompt = buildSystemPrompt(docType, usePlaceholders, training);
-  const userText = buildUserInstruction({ docType, prompt, currentText, referenceText, referenceDocs });
+  const systemPrompt = buildSystemPrompt(docType, usePlaceholders, {
+    ...(training || {}),
+    customRules: customRules || (training && training.enabled !== false ? training.styleRules : ""),
+    sampleLetter,
+    includeDigitalSigSpace,
+    includeCopyToSeal
+  });
+  const userText = buildUserInstruction({ docType, prompt, currentText, referenceText, referenceDocs, referenceTexts });
 
   if (provider === "gemini") {
     const chosenModel = model || AI_PROVIDERS.gemini.models[0].id;
     const parts = [{ text: userText }];
-    imgs.forEach(img => {
+    allImages.forEach(img => {
       if (img.base64) {
         parts.push({
           inline_data: {
@@ -160,7 +204,7 @@ export function buildAiRequest({
   // OpenAI-compatible (NVIDIA NIM, Groq, OpenAI, Custom)
   const providerCfg = AI_PROVIDERS[provider] || AI_PROVIDERS.nvidia;
   let chosenModel = model || providerCfg.models[0].id;
-  if (imgs.length && provider === "nvidia") {
+  if (allImages.length && provider === "nvidia") {
     const modelMeta = providerCfg.models.find(m => m.id === chosenModel);
     const looksVision = /vl|vision|multimodal|e2b|e4b|gemma-3/i.test(chosenModel);
     if ((modelMeta && !modelMeta.vision) || (!modelMeta && !looksVision)) {
@@ -172,11 +216,13 @@ export function buildAiRequest({
     ? customBaseUrl.trim()
     : providerCfg.endpoint;
 
-  const validImgUrls = imgs.filter(img => img.dataUrl);
-  const userContent = validImgUrls.length
+  const userContent = allImages.length
     ? [
         { type: "text", text: userText },
-        ...validImgUrls.map(img => ({ type: "image_url", image_url: { url: img.dataUrl } }))
+        ...allImages.filter(img => img.dataUrl).map(img => ({
+          type: "image_url",
+          image_url: { url: img.dataUrl }
+        }))
       ]
     : userText;
 
@@ -203,6 +249,8 @@ export function cleanAiOutput(text) {
   return (text || "")
     .replace(/^```(?:markdown|md|text)?\s*\n?/i, "")
     .replace(/\n?```\s*$/i, "")
+    .replace(/^\s*[\(\[;]*\s*(?:डिजिटल\s*हस्ताक्षर|fMftVy\s*gLrk\{kj|Digital\s*Signature(?:\s*Space)?|e-?Sign(?:\s*Space)?)\s*(?:द्ध|[)\]।;])*\s*$/gim, "")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
