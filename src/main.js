@@ -1795,6 +1795,63 @@ document.getElementById("selSizeSelect").addEventListener("change", (e) => {
   if (e.target.value) applyStyleToSelection("fontSize", e.target.value);
   e.target.value = "";
 });
+
+function getSelectedEditorBlocks() {
+  const sel = window.getSelection();
+  const blocks = [...inputEl.children].filter(el => el.tagName === "P" || el.tagName === "DIV");
+  if (!sel || !sel.rangeCount || !inputEl.contains(sel.anchorNode)) {
+    return blocks;
+  }
+  const range = sel.getRangeAt(0);
+  const picked = blocks.filter(el => {
+    try { return range.intersectsNode(el); } catch { return false; }
+  });
+  if (picked.length) return picked;
+  let cur = sel.anchorNode && sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement;
+  while (cur && cur.parentElement !== inputEl) cur = cur.parentElement;
+  return cur && cur.parentElement === inputEl ? [cur] : blocks;
+}
+
+function applyBlockStyle(fn) {
+  const targets = getSelectedEditorBlocks();
+  if (!targets.length) {
+    // Wrap loose text in <p> if editor has bare text nodes
+    const html = inputEl.innerHTML.trim();
+    if (html) {
+      inputEl.innerHTML = `<p>${html}</p>`;
+    }
+  }
+  getSelectedEditorBlocks().forEach(fn);
+  recompute();
+}
+
+document.getElementById("fmtLineHeight")?.addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (!val) return;
+  applyBlockStyle(el => { el.style.lineHeight = val; });
+  e.target.value = "";
+});
+
+document.getElementById("fmtParaSpace")?.addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (!val) return;
+  applyBlockStyle(el => { el.style.marginBottom = val; });
+  e.target.value = "";
+});
+
+document.getElementById("fmtIndent")?.addEventListener("click", () => {
+  applyBlockStyle(el => {
+    const cur = parseFloat(el.style.marginLeft) || 0;
+    el.style.marginLeft = `${Math.min(180, cur + 18)}pt`;
+  });
+});
+
+document.getElementById("fmtOutdent")?.addEventListener("click", () => {
+  applyBlockStyle(el => {
+    const cur = parseFloat(el.style.marginLeft) || 0;
+    el.style.marginLeft = cur > 18 ? `${cur - 18}pt` : "";
+  });
+});
 document.getElementById("fmtBold").addEventListener("click", () => execFmt("bold"));
 document.getElementById("fmtItalic").addEventListener("click", () => execFmt("italic"));
 document.getElementById("fmtUnderline").addEventListener("click", () => execFmt("underline"));
