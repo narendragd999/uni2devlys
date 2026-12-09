@@ -2836,7 +2836,7 @@ function initSignaturePad() {
     }
     await saveSignatureData(sig);
     const align = alignEl.value || "right";
-    const imgHtml = `<img data-signature="1" src="${sig.dataUrl}" width="${sig.width}" height="${sig.height}" style="max-width:100%;height:auto;" />`;
+    const imgHtml = `<img data-signature="1" draggable="true" src="${sig.dataUrl}" width="${sig.width}" height="${sig.height}" style="max-width:100%;height:auto;" />`;
     const pStyle = align === "right"
       ? "margin-left:52%;text-align:center;margin-top:4pt;margin-bottom:4pt;"
       : `text-align:${align};margin-top:4pt;margin-bottom:4pt;`;
@@ -2846,7 +2846,9 @@ function initSignaturePad() {
       inputEl.focus();
       document.execCommand("insertHTML", false, `<p data-align="${align}" style="${pStyle}">${imgHtml}</p>`);
       recompute();
-      statusEl.textContent = "Inserted signature at cursor.";
+      const insertedImg = inputEl.querySelector('img[data-signature="1"]');
+      if (insertedImg) selectSignatureImg(insertedImg);
+      statusEl.textContent = "Inserted signature at cursor (drag or use Move bar to adjust).";
       return;
     }
 
@@ -2897,8 +2899,144 @@ function initSignaturePad() {
     }
     if (!inserted) inputEl.appendChild(sigP);
     recompute();
-    statusEl.textContent = "Inserted manual signature below closing salutation.";
+    const placedImg = sigP.querySelector('img[data-signature="1"]');
+    if (placedImg) selectSignatureImg(placedImg);
+    statusEl.textContent = "Inserted manual signature (drag or use Move bar to reposition anywhere).";
   }
+
+  // ---- Movable / Draggable Signature Controls ----
+  const sigMoveBarEl = document.getElementById("sigMoveBar");
+  let activeSigImg = null;
+  let draggedSigImg = null;
+
+  function getSigBlock(img) {
+    if (!img) return null;
+    const blk = img.closest("p, div");
+    return blk && blk !== inputEl && blk.parentElement === inputEl ? blk : img;
+  }
+
+  function selectSignatureImg(img) {
+    inputEl.querySelectorAll('img[data-signature="1"].sig-selected').forEach(el => el.classList.remove("sig-selected"));
+    activeSigImg = img || null;
+    if (activeSigImg) {
+      activeSigImg.setAttribute("draggable", "true");
+      activeSigImg.classList.add("sig-selected");
+      if (sigMoveBarEl) sigMoveBarEl.style.display = "flex";
+    } else if (sigMoveBarEl) {
+      sigMoveBarEl.style.display = "none";
+    }
+  }
+
+  inputEl.addEventListener("click", (e) => {
+    const img = e.target.closest && e.target.closest('img[data-signature="1"]');
+    if (img) {
+      selectSignatureImg(img);
+    } else if (activeSigImg && !e.target.closest("#sigMoveBar")) {
+      selectSignatureImg(null);
+    }
+  });
+
+  inputEl.addEventListener("dragstart", (e) => {
+    const img = e.target.closest && e.target.closest('img[data-signature="1"]');
+    if (!img) return;
+    draggedSigImg = img;
+    selectSignatureImg(img);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", "signature");
+    }
+  });
+
+  inputEl.addEventListener("dragover", (e) => {
+    if (!draggedSigImg) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  });
+
+  inputEl.addEventListener("drop", (e) => {
+    if (!draggedSigImg) return;
+    e.preventDefault();
+    const srcBlk = getSigBlock(draggedSigImg);
+    if (!srcBlk) { draggedSigImg = null; return; }
+    let target = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+    while (target && target.parentElement !== inputEl) target = target.parentElement;
+    if (target && target !== srcBlk) {
+      const rect = target.getBoundingClientRect();
+      const insertAfter = e.clientY > rect.top + rect.height / 2;
+      if (insertAfter) inputEl.insertBefore(srcBlk, target.nextSibling);
+      else inputEl.insertBefore(srcBlk, target);
+      recompute();
+      selectSignatureImg(draggedSigImg);
+      statusEl.textContent = "Moved signature to new position.";
+    }
+    draggedSigImg = null;
+  });
+
+  inputEl.addEventListener("dragend", () => { draggedSigImg = null; });
+
+  const getActiveSig = () => (activeSigImg && inputEl.contains(activeSigImg)) ? activeSigImg : inputEl.querySelector('img[data-signature="1"]');
+
+  document.getElementById("btnSigMoveUp")?.addEventListener("click", () => {
+    const img = getActiveSig();
+    const blk = getSigBlock(img);
+    if (blk && blk.previousElementSibling) {
+      inputEl.insertBefore(blk, blk.previousElementSibling);
+      recompute();
+      selectSignatureImg(img);
+    }
+  });
+
+  document.getElementById("btnSigMoveDown")?.addEventListener("click", () => {
+    const img = getActiveSig();
+    const blk = getSigBlock(img);
+    if (blk && blk.nextElementSibling) {
+      inputEl.insertBefore(blk.nextElementSibling, blk);
+      recompute();
+      selectSignatureImg(img);
+    }
+  });
+
+  const setSigAlign = (al) => {
+    const img = getActiveSig();
+    const blk = getSigBlock(img);
+    if (!blk || blk === img) return;
+    blk.setAttribute("data-align", al);
+    blk.style.cssText = al === "right"
+      ? "margin-left:52%;text-align:center;margin-top:4pt;margin-bottom:4pt;"
+      : `text-align:${al};margin-top:4pt;margin-bottom:4pt;`;
+    recompute();
+    selectSignatureImg(img);
+  };
+  document.getElementById("btnSigAlignLeft")?.addEventListener("click", () => setSigAlign("left"));
+  document.getElementById("btnSigAlignCenter")?.addEventListener("click", () => setSigAlign("center"));
+  document.getElementById("btnSigAlignRight")?.addEventListener("click", () => setSigAlign("right"));
+
+  const resizeSig = (factor) => {
+    const img = getActiveSig();
+    if (!img) return;
+    const curW = parseInt(img.getAttribute("width"), 10) || img.width || 140;
+    const curH = parseInt(img.getAttribute("height"), 10) || img.height || 50;
+    const nextW = Math.max(40, Math.min(360, Math.round(curW * factor)));
+    const nextH = Math.max(15, Math.round(curH * (nextW / curW)));
+    img.setAttribute("width", String(nextW));
+    img.setAttribute("height", String(nextH));
+    recompute();
+    selectSignatureImg(img);
+  };
+  document.getElementById("btnSigSizeDown")?.addEventListener("click", () => resizeSig(0.85));
+  document.getElementById("btnSigSizeUp")?.addEventListener("click", () => resizeSig(1.15));
+
+  document.getElementById("btnSigDelete")?.addEventListener("click", () => {
+    const img = getActiveSig();
+    const blk = getSigBlock(img);
+    if (blk && blk !== img && !(blk.textContent || "").trim()) blk.remove();
+    else img?.remove();
+    selectSignatureImg(null);
+    recompute();
+    statusEl.textContent = "Removed signature.";
+  });
+
+  document.getElementById("btnCloseSigBar")?.addEventListener("click", () => selectSignatureImg(null));
 
   document.getElementById("btnSigInsertCursor").addEventListener("click", () => insertSignature("cursor"));
   document.getElementById("btnSigInsertBottom").addEventListener("click", () => insertSignature("bottom"));

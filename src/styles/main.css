@@ -444,6 +444,22 @@ main.focus-preview .pane:first-child {
   font-size: 1.22em;
 }
 
+.wysiwyg-editor img[data-signature="1"] {
+  cursor: grab;
+  border: 1.5px dashed transparent;
+  border-radius: 4px;
+  padding: 2px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.wysiwyg-editor img[data-signature="1"]:hover,
+.wysiwyg-editor img[data-signature="1"].sig-selected {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.05);
+}
+.wysiwyg-editor img[data-signature="1"]:active {
+  cursor: grabbing;
+}
+
 .wysiwyg-editor table {
   border-collapse: collapse;
   width: 100%;
