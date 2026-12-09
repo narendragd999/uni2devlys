@@ -36,25 +36,29 @@ export const AI_PROVIDERS = {
 };
 
 const DOC_TYPE_HINTS = {
-  office_order: "कार्यालय आदेश (Office Order) — formal numbered order format with क्रम संख्या, विषय, आदेश बिंदुओं, and भवदीय/हस्ताक्षर block.",
-  memo: "कार्यालय ज्ञापन / स्पष्टीकरण (Office Memo / Clarification Notice) — formal memo format with विषय, स्पष्टीकरण विवरण, समय-सीमा, and हस्ताक्षर block.",
-  official_letter: "विभागीय पत्र (Official Government Letter) — प्रेषिती (प्रति), विषय, संदर्भ, महोदय, मुख्य विवरण, and भवदीय block.",
-  application: "प्रार्थना पत्र / आवेदन (Formal Hindi Application) — 'सेवा में, श्रीमान् ...', विषय, महोदय, 'सविनय निवेदन है कि ...', 'अतः श्रीमान् जी से निवेदन है कि ...', सधन्यवाद, दिनांक, भवदीय/प्रार्थी।",
-  circular: "परिपत्र (Circular / Guidelines) — formal circular addressed to all concerned officers/departments with clear bullet/numbered instructions.",
-  meeting_notice: "बैठक सूचना (Meeting Notice) — date, time, venue, agenda table/points, and attendance instruction.",
+  auto: "Automatically detect the exact document type from the user's request (विभागीय पत्र, कार्यालय आदेश, कार्यालय ज्ञापन, नोटशीट, परिपत्र, बैठक सूचना, प्रार्थना पत्र, अनुस्मारक पत्र, or निरीक्षण रिपोर्ट) and follow its exact structure.",
+  office_order: "कार्यालय आदेश (Office Order) — center heading 'कार्यालय आदेश', क्रमांक/दिनांक, विषय/संदर्भ (if applicable), background/observations, SLA/rule clauses, unambiguous operative order, effective date, authorized signature, and प्रतिलिपि.",
+  memo: "कार्यालय ज्ञापन / स्पष्टीकरण (Office Memorandum) — center heading 'कार्यालय ज्ञापन', विषय, संदर्भ, background, specific irregularity/issue, explanation required with time limit (e.g. 03 दिवस), and signature.",
+  official_letter: "विभागीय पत्र (Official Departmental Letter) — क्रमांक/दिनांक, प्रेषिती (प्रति), विषय, संदर्भ (RajKaj/letter no.), महोदय/महोदया, opening/main/compliance paragraphs, भवदीय/हस्ताक्षर block, and प्रतिलिपि.",
+  notesheet: "नोटशीट (RajKaj File Noting) — concise single-paragraph routine file noting with विषय:, नोट:, reference & proposed action, ending with अवलोकनार्थ / आदेशार्थ / अनुमोदनार्थ प्रस्तुत। No letterhead or Copy To unless requested.",
+  circular: "परिपत्र (Circular) — center heading 'परिपत्र', क्रमांक/दिनांक, विषय, सभी संबंधित अधिकारियों को संबोधन, numbered instructions, deadline, monitoring, signature, and प्रतिलिपि.",
+  meeting_notice: "बैठक सूचना (Meeting Notice) — concise actionable notice with meeting subject, date, time, venue/VC link, participants, agenda, preparation, and attendance instructions.",
+  application: "प्रार्थना पत्र (Application) — सेवा में, पदनाम एवं कार्यालय, विषय, महोदय, short request paragraphs, धन्यवाद/सादर, प्रार्थी (नाम, पदनाम, दिनांक). No departmental letterhead or Copy To unless requested.",
+  reminder: "अनुस्मारक पत्र (Reminder Letter) — previous letter reference & date, pending action, reason for reminder, clear deadline, direction for immediate compliance, signature, and प्रतिलिपि.",
+  inspection_report: "निरीक्षण रिपोर्ट (Inspection Report) — inspection date/location, kiosk/institution name, inspecting officer, purpose, numbered observations, statements, evidence, irregularities found, conclusion, recommended action (do not state unverified allegations as proven facts).",
   reply_reference: "Write a formal Hindi official reply/action letter based directly on the attached reference document or screenshot.",
   polish: "Improve grammar, clarity, and formal official Hindi tone of the provided text while preserving all facts, names, dates, numbers, and English technical terms.",
   translate_hi: "Translate the provided English text/document into formal official Hindi while keeping technical terms, IDs, codes, URLs, and numbers in English."
 };
 
 export const DEFAULT_AI_OFFICE_RULES = [
-  "Follow official Rajasthan Government / Department correspondence procedure strictly:",
-  "1. Include proper **क्रमांक** & **दिनांक** (or keep clean if Letterpad handles it), **प्रति,** (Recipient), **विषय:** (Subject in bold), **संदर्भ:** (if applicable), and **महोदय,**.",
-  "2. Write crisp, formal administrative Hindi with numbered action points (1., 2., 3.) and keep English technical terms, URLs, codes, and IDs in English.",
-  "3. End main body with an issuing officer Seal & Signature block on the right (leaving space above the name/designation for Digital Signature / e-Sign).",
-  "4. Include a **प्रतिलिपि :** (Copy To) section with numbered recipients (including 'कार्यालय प्रति।').",
-  "5. After the Copy To (प्रतिलिपि) list, also include the Seal & Signature block (हस्ताक्षर एवं मोहर) on the right side."
-].join("\n");
+  "# GOVERNMENT OFFICE DRAFTING & PROCEDURE RULES (DoIT&C, Rajasthan - Salumber)",
+  "1. OFFICE CONTEXT & LANGUAGE: Department: सूचना प्रौद्योगिकी एवं संचार विभाग (DoIT&C), राजस्थान; District: सलूम्बर (Salumber). Use formal, clear, simple सरकारी भाषा (e.g., अवगत कराना है कि..., उपरोक्त विषयान्तर्गत..., संदर्भित पत्र के क्रम में..., अतः निर्देशित किया जाता है कि..., नियमानुसार आवश्यक कार्यवाही किया जाना सुनिश्चित करें।). Keep English technical terms, portal/software names, emails, RajKaj Ref IDs, kiosk codes, and dates exact.",
+  "2. AUTO-DETECT DOCUMENT TYPE: Never force one template on all requests. Match the exact structure for: विभागीय पत्र (Official Letter), कार्यालय आदेश (Office Order — center heading, unambiguous decision), कार्यालय ज्ञापन (Memo — 03 दिवस deadline), नोटशीट (RajKaj File Noting — concise single-para note ending with अवलोकन एवं अनुमोदनार्थ सादर प्रेषित है, no Copy To), परिपत्र (Circular), बैठक सूचना (Meeting Notice with VC/venue/agenda), प्रार्थना पत्र (Application — no Copy To/letterhead), अनुस्मारक पत्र (Reminder), निरीक्षण रिपोर्ट (Inspection Report — evidence-based).",
+  "3. RAJKAJ & E-MITRA/AADHAAR SAFETY: Preserve exact RajKaj Ref No., letter numbers, dates, and kiosk codes. Never invent file numbers, circular/SLA clauses, dates, names, or findings. Distinguish शिकायत, जांच रिपोर्ट, प्रस्ताव, and अंतिम आदेश. Do not recommend blacklisting/suspension unless explicitly approved.",
+  "4. TABLES & DEADLINES: For prescribed formats, include inline Markdown tables (e.g. क्रम सं., ब्लॉक का नाम, कुल संख्या, लंबित प्रकरण, लंबित राशि, टिप्पणी) with total rows if relevant. Use 'अनिवार्य रूप से' and mention NIL reports when applicable.",
+  "5. SIGNATURE & COPY TO: Right-align signature block (leave 2-3 blank lines above for Digital Signature without writing placeholder text). Never invent officer names/designations—use placeholders if unknown. Use 'प्रतिलिपि: सूचनार्थ एवं आवश्यक कार्यवाही हेतु—' with only relevant recipients (e.g. जिला कलक्टर, अतिरिक्त जिला कलक्टर, जिला समन्वयक ई-मित्र, संबंधित LSP, समस्त ब्लॉक नोडल प्रोग्रामर, PRO सलूम्बर, कार्यालय प्रति) + Copy-To signature block where applicable."
+].join("\n\n");
 
 export function buildSystemPrompt(docType = "official_letter", usePlaceholders = false, opts = {}) {
   const cfg = opts || {};
@@ -76,14 +80,15 @@ export function buildSystemPrompt(docType = "official_letter", usePlaceholders =
     placeholderRule
   ];
 
-  if (includeDigitalSigSpace) {
+  const noCopyTypes = new Set(["application", "notesheet"]);
+  if (includeDigitalSigSpace && !noCopyTypes.has(docType)) {
     lines.push("Leave 2-3 blank lines above the issuing officer's name/designation/office block so there is empty space for a Digital Signature / e-Sign. Do NOT write placeholder text like '(डिजिटल हस्ताक्षर)' or '[Digital Signature]'.");
   }
-  if (includeCopyToSeal) {
-    lines.push("Include a **प्रतिलिपि :** (Copy To) numbered list at the end, followed by a second Seal & Signature block (अधिकारी का नाम/पदनाम व कार्यालय) below the Copy To list.");
+  if (includeCopyToSeal && !noCopyTypes.has(docType)) {
+    lines.push("Include a **प्रतिलिपि :** (Copy To) numbered list at the end (where applicable), followed by a second Seal & Signature block (अधिकारी का नाम/पदनाम व कार्यालय) below the Copy To list.");
   }
   if (customRules && customRules.trim()) {
-    lines.push(`Office Procedure & Training Rules:\n${customRules.trim().slice(0, 4000)}`);
+    lines.push(`Office Procedure & Training Rules:\n${customRules.trim().slice(0, 12000)}`);
   }
   if (sampleLetter && sampleLetter.trim()) {
     lines.push(`Follow the tone, structure, and formatting of this ideal reference letter:\n---\n${sampleLetter.trim().slice(0, 8000)}\n---`);

@@ -1447,6 +1447,7 @@ document.getElementById("btnCopyRaw").addEventListener("click", async () => {
 });
 
 document.getElementById("btnCopyWord").addEventListener("click", async () => {
+  window.__captureIncrementalAiLearning?.();
   const btn = document.getElementById("btnCopyWord");
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
@@ -1499,6 +1500,7 @@ document.getElementById("btnCopyWord").addEventListener("click", async () => {
 });
 
 document.getElementById("btnDownloadDocx").addEventListener("click", async () => {
+  window.__captureIncrementalAiLearning?.();
   statusEl.textContent = "Generating native .docx...";
   try {
     const [hFont, eFont, hSize, eSize] = getOpts();
@@ -1533,6 +1535,7 @@ document.getElementById("btnDownloadDocx").addEventListener("click", async () =>
 });
 
 document.getElementById("btnDownloadDoc").addEventListener("click", () => {
+  window.__captureIncrementalAiLearning?.();
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
   let fullHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, true, refOpts);
@@ -2271,6 +2274,150 @@ function initAiAssistant() {
     if (el) el.addEventListener("change", () => saveAiTrainingRules(false));
   });
 
+  // ---- Per-Type Sample Library & Incremental Learning ----
+  const SAMPLES_STORAGE_KEY = "uni2devlys_ai_samples_v1";
+  const sampleCountBadgeEl = document.getElementById("aiSampleCountBadge");
+  const learnedSamplesListEl = document.getElementById("aiLearnedSamplesList");
+  const sampleFileInEl = document.getElementById("aiTrainSampleFileInput");
+  const chkIncrementalLearnEl = document.getElementById("chkAiIncrementalLearn");
+  const DOC_TYPE_LABELS = {
+    auto: "Auto",
+    official_letter: "विभागीय पत्र",
+    office_order: "कार्यालय आदेश",
+    memo: "ज्ञापन",
+    notesheet: "नोटशीट",
+    circular: "परिपत्र",
+    meeting_notice: "बैठक सूचना",
+    application: "प्रार्थना पत्र",
+    reminder: "अनुस्मारक",
+    inspection_report: "निरीक्षण रिपोर्ट",
+    reply_reference: "Reply",
+    polish: "Polished",
+    translate_hi: "Translated"
+  };
+
+  function loadLearnedSamples() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(SAMPLES_STORAGE_KEY) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLearnedSamples(arr) {
+    localStorage.setItem(SAMPLES_STORAGE_KEY, JSON.stringify((arr || []).slice(0, 18)));
+  }
+
+  function normalizeSampleUnicode(raw) {
+    const t = (raw || "").trim();
+    if (!t) return "";
+    return isLikelyDevlysText(t) ? convertDevlysToUnicode(t) : t;
+  }
+
+  function renderLearnedSamples() {
+    const samples = loadLearnedSamples();
+    if (sampleCountBadgeEl) {
+      sampleCountBadgeEl.textContent = `(${samples.length} saved)`;
+    }
+    if (!learnedSamplesListEl) return;
+    learnedSamplesListEl.innerHTML = "";
+    if (!samples.length) {
+      learnedSamplesListEl.innerHTML = `<div style="font-size:11.5px;color:#64748b;">No per-type samples yet. Save from Editor, upload a .docx/.pdf, or let Incremental Learning capture your final edits.</div>`;
+      return;
+    }
+    samples.forEach((s, idx) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;padding:4px 8px;font-size:11.5px;";
+      const left = document.createElement("span");
+      left.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      const tag = DOC_TYPE_LABELS[s.docType] || s.docType || "Letter";
+      left.innerHTML = `<strong style="color:#1d4ed8;">[${tag}]</strong> ${escHtml(s.title || "Sample")} <span style="color:#64748b;">(${(s.text || "").length} chars${s.auto ? " · auto-learned" : ""})</span>`;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.textContent = "✕";
+      rm.style.cssText = "padding:1px 5px;font-size:11px;color:#dc2626;border:none;background:transparent;cursor:pointer;";
+      rm.addEventListener("click", () => {
+        const next = loadLearnedSamples().filter((_, i) => i !== idx);
+        saveLearnedSamples(next);
+        renderLearnedSamples();
+      });
+      row.append(left, rm);
+      learnedSamplesListEl.appendChild(row);
+    });
+  }
+
+  function addLearnedSample({ docType, title, text, auto = false }) {
+    const clean = normalizeSampleUnicode(text);
+    if (!clean || clean.length < 40) return false;
+    const samples = loadLearnedSamples();
+    const dt = docType || "official_letter";
+    const entry = {
+      id: `smp_${Date.now()}`,
+      docType: dt,
+      title: (title || clean.split(/\r?\n/)[0] || "Sample").slice(0, 42),
+      text: clean.slice(0, 4000),
+      auto,
+      updatedAt: Date.now()
+    };
+    const filtered = auto
+      ? samples.filter(s => !(s.auto && s.docType === dt))
+      : samples.filter(s => !(s.docType === dt && s.title === entry.title));
+    saveLearnedSamples([entry, ...filtered]);
+    renderLearnedSamples();
+    return true;
+  }
+
+  renderLearnedSamples();
+
+  document.getElementById("btnAiTrainSaveEditor")?.addEventListener("click", () => {
+    const txt = (inputEl.innerText || "").trim();
+    if (txt.length < 40) {
+      statusAiEl.textContent = "Editor is too short to save as a sample.";
+      return;
+    }
+    const dt = docTypeEl.value === "auto" ? "official_letter" : docTypeEl.value;
+    addLearnedSample({ docType: dt, title: suggestFilename(txt, ""), text: txt, auto: false });
+    statusAiEl.textContent = `✓ Saved current editor as [${DOC_TYPE_LABELS[dt] || dt}] sample.`;
+  });
+
+  document.getElementById("btnAiTrainUploadFile")?.addEventListener("click", () => sampleFileInEl?.click());
+  sampleFileInEl?.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    let added = 0;
+    const dt = docTypeEl.value === "auto" ? "official_letter" : docTypeEl.value;
+    for (const f of files) {
+      try {
+        const { importDocumentFile } = await import("./core/importers.js");
+        const res = await importDocumentFile(f);
+        let txt = res.content || "";
+        if (res.type === "html") {
+          const tmp = new DOMParser().parseFromString(txt, "text/html");
+          txt = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
+        }
+        if (addLearnedSample({ docType: dt, title: f.name, text: txt, auto: false })) added++;
+      } catch (err) {
+        statusAiEl.textContent = `✗ Could not import ${f.name}: ${err.message}`;
+      }
+    }
+    if (added) statusAiEl.textContent = `✓ Added ${added} sample(s) for [${DOC_TYPE_LABELS[dt] || dt}].`;
+    sampleFileInEl.value = "";
+  });
+
+  window.__captureIncrementalAiLearning = () => {
+    if (!chkIncrementalLearnEl || !chkIncrementalLearnEl.checked) return;
+    const last = window.__lastAiDraft;
+    if (!last || !last.text) return;
+    const finalTxt = (inputEl.innerText || "").trim();
+    if (finalTxt.length < 60) return;
+    const normFinal = normalizeSampleUnicode(finalTxt);
+    if (normFinal === normalizeSampleUnicode(last.text)) return;
+    const dt = last.docType === "auto" ? "official_letter" : (last.docType || "official_letter");
+    if (addLearnedSample({ docType: dt, title: `Learned: ${suggestFilename(normFinal, "")}`, text: normFinal, auto: true })) {
+      window.__lastAiDraft = null;
+    }
+  };
+
   function renderModelOptions(models, selectedModel = "") {
     const q = (modelFilterEl ? modelFilterEl.value : "").trim().toLowerCase();
     const filtered = q
@@ -2637,7 +2784,8 @@ function initAiAssistant() {
         customRules: customRulesEl ? customRulesEl.value : "",
         sampleLetter: sampleLetterEl ? sampleLetterEl.value : "",
         includeDigitalSigSpace: chkDigitalSigEl ? chkDigitalSigEl.checked : true,
-        includeCopyToSeal: chkCopySealEl ? chkCopySealEl.checked : true
+        includeCopyToSeal: chkCopySealEl ? chkCopySealEl.checked : true,
+        training: { enabled: true, samples: loadLearnedSamples() }
       });
       outputEl.value = draft;
       statusAiEl.textContent = "✓ Draft ready! Review or edit below, then insert into editor.";
@@ -2664,6 +2812,7 @@ function initAiAssistant() {
       chkTemplateEl.checked = letterpadSelEl.value === "with";
       saveTemplateAndRecompute(false);
     }
+    window.__lastAiDraft = { docType: docTypeEl.value, text };
     setEditorFromMarkdown(text);
     aiModalEl.style.display = "none";
     statusEl.textContent = "Inserted AI-generated draft and converted to DevLys 010.";
@@ -2672,6 +2821,7 @@ function initAiAssistant() {
   document.getElementById("btnAiInsertCursor").addEventListener("click", () => {
     const text = outputEl.value.trim();
     if (!text) return;
+    window.__lastAiDraft = { docType: docTypeEl.value, text };
     aiModalEl.style.display = "none";
     inputEl.focus();
     document.execCommand("insertHTML", false, markdownToEditorHtml(text));
