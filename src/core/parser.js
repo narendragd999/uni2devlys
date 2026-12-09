@@ -771,9 +771,19 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       continue;
     }
     const fmt = getParagraphFormatting(blk, i > 0 ? blocks[i - 1] : null);
-    const linesForRender = fmt.stripLeadingNbsp > 0
+    let linesForRender = fmt.stripLeadingNbsp > 0
       ? blk.lines.map((l, idx) => (idx === 0 ? stripLeadingSpacesFromRuns(l, fmt.stripLeadingNbsp) : l))
       : blk.lines;
+    if (fmt.align === "right" || fmt.align === "center") {
+      linesForRender = linesForRender.map(l => {
+        if (!l.length) return l;
+        const copy = l.map(r => ({ ...r }));
+        if (copy[0] && !copy[0].isImage && !copy[0].isBreak) copy[0].text = (copy[0].text || "").replace(/^[\u00a0\s]+/, "");
+        const last = copy[copy.length - 1];
+        if (last && !last.isImage && !last.isBreak) last.text = (last.text || "").replace(/[\u00a0\s]+$/, "");
+        return copy;
+      });
+    }
     const renderedLines = linesForRender.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join(""));
     const inner = renderedLines.map((ln, idx) => (ln || (idx === renderedLines.length - 1 ? "&nbsp;" : ""))).join("<br/>") || "&nbsp;";
     const indentCss = `${fmt.indentPt > 0 ? `margin-left:${fmt.indentPt}pt;` : ""}${fmt.firstLinePt > 0 ? `text-indent:${fmt.firstLinePt}pt;` : ""}`;
