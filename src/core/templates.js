@@ -128,8 +128,8 @@ export const SNIPPETS = {
   vishay: "<p><b>विषय:</b> ____________ के संबंध में।</p>",
   sandarbh: "<p><b>संदर्भ:</b> ____________ दिनांक ____________।</p>",
   mahoday: "<p>महोदय,</p>",
-  bhavdiya: "<p style='text-align:right;margin-top:28pt;'>भवदीय,<br/><br/><br/>(____________)<br/>अधिकृत अधिकारी</p>",
-  pratilipi: "<p><b>प्रतिलिपि :</b></p><ol><li>&nbsp;</li></ol><p style='text-align:right;margin-top:28pt;'>(____________)<br/>अधिकृत अधिकारी</p>",
+  bhavdiya: "<p data-align='right' style='margin-left:52%;text-align:center;margin-top:24pt;'>भवदीय,<br/><br/><br/>(____________)<br/>अधिकृत अधिकारी</p>",
+  pratilipi: "<p><b>प्रतिलिपि :</b></p><ol><li>&nbsp;</li></ol><p data-align='right' style='margin-left:52%;text-align:center;margin-top:24pt;'>(____________)<br/>अधिकृत अधिकारी</p>",
   blank: "____________",
   danda: "।"
 };

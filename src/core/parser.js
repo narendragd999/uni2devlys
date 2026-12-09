@@ -888,7 +888,11 @@ export function markdownToEditorHtml(mdText) {
       paraLines.push(fmtInline(lines[i].trim()));
       i++;
     }
-    out.push(`<p>${paraLines.join("<br/>")}</p>`);
+    const firstPlain = paraLines[0] ? paraLines[0].replace(/<[^>]+>/g, "").trim() : "";
+    const isSigPara = /^(?:भवदीय|प्रार्थी|विनीत|आवेदक|\([^)]{2,40}\)$|अधोहस्ताक्षरकर्ता|एनालिस्ट\s+कम\s+प्रोग्रामर)/i.test(firstPlain);
+    out.push(isSigPara
+      ? `<p data-align="right" style="margin-left:52%;text-align:center;">${paraLines.join("<br/>")}</p>`
+      : `<p>${paraLines.join("<br/>")}</p>`);
   }
   return out.join("");
 }
