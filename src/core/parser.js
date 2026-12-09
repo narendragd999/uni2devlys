@@ -247,6 +247,16 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
     if (["style", "script", "head", "meta", "title"].includes(tag)) return;
     if (tag === "hr") { flushBlock(); blocks.push({ kind: "hr" }); return; }
     if (tag === "br") { if (!curBlock) curBlock = { kind: "paragraph", lines: [] }; flushLine(); return; }
+    if (tag === "img") {
+      const src = node.getAttribute("src") || "";
+      if (src.startsWith("data:image/")) {
+        if (!curBlock) curBlock = { kind: "paragraph", lines: [] };
+        const w = parseInt(node.getAttribute("width"), 10) || parseInt(node.style?.width, 10) || 130;
+        const h = parseInt(node.getAttribute("height"), 10) || parseInt(node.style?.height, 10) || Math.round(w * 0.42);
+        curLine.push({ text: "", isHindi: false, isImage: true, src, width: w, height: h });
+      }
+      return;
+    }
     const nb = b || tag === "b" || tag === "strong" || /^h[1-6]$/.test(tag) || (node.style && (node.style.fontWeight === "bold" || parseInt(node.style.fontWeight, 10) >= 600));
     const ni = it || tag === "i" || tag === "em" || (node.style && node.style.fontStyle === "italic");
     const nu = u || tag === "u" || (node.style && (node.style.textDecoration || "").includes("underline"));
@@ -341,6 +351,9 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
 
 export function renderRunHtml(r, hFont, eFont, hSize, eSize) {
   if (r.isBreak) return "<br/>";
+  if (r.isImage && r.src) {
+    return `<img src="${r.src}" width="${r.width || 130}" height="${r.height || 55}" style="display:inline-block;max-width:100%;height:auto;vertical-align:middle;" />`;
+  }
   const f = r.customFont || (r.isHindi ? hFont : eFont);
   const sz = r.customSize || `${r.isHindi ? hSize : eSize}pt`;
   let st = `font-family:'${f}';mso-ascii-font-family:'${f}';mso-hansi-font-family:'${f}';mso-bidi-font-family:'${f}';font-size:${sz};`;

@@ -39,6 +39,7 @@ const DOC_TYPE_HINTS = {
   office_order: "कार्यालय आदेश (Office Order) — formal numbered order format with क्रम संख्या, विषय, आदेश बिंदुओं, and भवदीय/हस्ताक्षर block.",
   memo: "कार्यालय ज्ञापन / स्पष्टीकरण (Office Memo / Clarification Notice) — formal memo format with विषय, स्पष्टीकरण विवरण, समय-सीमा, and हस्ताक्षर block.",
   official_letter: "विभागीय पत्र (Official Government Letter) — प्रेषिती (प्रति), विषय, संदर्भ, महोदय, मुख्य विवरण, and भवदीय block.",
+  application: "प्रार्थना पत्र / आवेदन (Formal Hindi Application) — 'सेवा में, श्रीमान् ...', विषय, महोदय, 'सविनय निवेदन है कि ...', 'अतः श्रीमान् जी से निवेदन है कि ...', सधन्यवाद, दिनांक, भवदीय/प्रार्थी।",
   circular: "परिपत्र (Circular / Guidelines) — formal circular addressed to all concerned officers/departments with clear bullet/numbered instructions.",
   meeting_notice: "बैठक सूचना (Meeting Notice) — date, time, venue, agenda table/points, and attendance instruction.",
   reply_reference: "Write a formal Hindi official reply/action letter based directly on the attached reference document or screenshot.",
@@ -46,20 +47,36 @@ const DOC_TYPE_HINTS = {
   translate_hi: "Translate the provided English text/document into formal official Hindi while keeping technical terms, IDs, codes, URLs, and numbers in English."
 };
 
-export function buildSystemPrompt(docType = "official_letter", usePlaceholders = false) {
+export function buildSystemPrompt(docType = "official_letter", usePlaceholders = false, training = null) {
   const hint = DOC_TYPE_HINTS[docType] || DOC_TYPE_HINTS.official_letter;
   const placeholderRule = usePlaceholders
     ? "Where specific names, dates, or office details are missing, use clean {{placeholder_name}} tags (e.g., {{कार्यालय_नाम}}, {{दिनांक}}, {{विषय}})."
     : "Write complete, ready-to-use text without unnecessary placeholders unless the user asked for a template.";
 
-  return [
+  const lines = [
     "You are an expert Indian/Rajasthan government and office correspondence drafter.",
     `Task style: ${hint}`,
     "Output ONLY clean Unicode Hindi (Devanagari) mixed with English technical terms, numbers, codes, emails, and IDs where appropriate.",
     "Format the letter cleanly using simple Markdown: # or **bold** for headings/labels (like विषय:, संदर्भ:), 1. 2. for numbered points, and Markdown tables if tabular data is needed.",
     placeholderRule,
     "Do NOT wrap your output in ```markdown code fences, and do NOT include conversational preamble or explanations—output only the letter content."
-  ].join("\n");
+  ];
+
+  if (training && training.enabled !== false) {
+    if (training.styleRules && training.styleRules.trim()) {
+      lines.push(`\nOffice Style & Training Rules (follow strictly):\n${training.styleRules.trim().slice(0, 4000)}`);
+    }
+    if (Array.isArray(training.samples) && training.samples.length) {
+      const sorted = [...training.samples].sort((a, b) => (b.docType === docType ? 1 : 0) - (a.docType === docType ? 1 : 0));
+      const picked = sorted.slice(0, 3);
+      lines.push("\nTrained Reference Examples from this office (match this tone, structure, and phrasing):");
+      picked.forEach((s, idx) => {
+        lines.push(`--- Example ${idx + 1}: ${s.title || s.docType || "Sample"} ---\n${(s.text || "").trim().slice(0, 3500)}`);
+      });
+    }
+  }
+
+  return lines.join("\n");
 }
 
 export function buildUserInstruction({ docType, prompt, currentText, referenceText }) {
@@ -92,12 +109,13 @@ export function buildAiRequest({
   referenceText = "",
   referenceImage = null,
   usePlaceholders = false,
-  customBaseUrl = ""
+  customBaseUrl = "",
+  training = null
 }) {
   const key = (apiKey || "").trim();
   if (!key) throw new Error("Please enter an API key first.");
 
-  const systemPrompt = buildSystemPrompt(docType, usePlaceholders);
+  const systemPrompt = buildSystemPrompt(docType, usePlaceholders, training);
   const userText = buildUserInstruction({ docType, prompt, currentText, referenceText });
 
   if (provider === "gemini") {
