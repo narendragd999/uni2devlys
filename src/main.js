@@ -1984,9 +1984,7 @@ function initAiAssistant() {
   const refFileEl = document.getElementById("aiRefFileInput");
   const btnAttachRef = document.getElementById("btnAiAttachRef");
   const btnClearRef = document.getElementById("btnAiClearRef");
-  const refPreviewEl = document.getElementById("aiRefPreview");
-  const refThumbEl = document.getElementById("aiRefThumb");
-  const refInfoEl = document.getElementById("aiRefInfo");
+  const refListEl = document.getElementById("aiRefList");
 
   const trainBadgeEl = document.getElementById("aiTrainBadge");
   const trainUseEl = document.getElementById("chkAiUseTraining");
@@ -1994,8 +1992,7 @@ function initAiAssistant() {
   const trainSamplesListEl = document.getElementById("aiTrainSamplesList");
   const trainFileEl = document.getElementById("aiTrainFileInput");
 
-  let refText = "";
-  let refImage = null;
+  let refItems = [];
   let cachedProviderModels = {};
   let aiTrainingData = { enabled: true, styleRules: "", samples: [] };
 
@@ -2092,44 +2089,85 @@ function initAiAssistant() {
     });
   }
 
-  function clearReference() {
-    refText = "";
-    refImage = null;
-    refFileEl.value = "";
-    refPreviewEl.style.display = "none";
-    refThumbEl.style.display = "none";
-    refThumbEl.removeAttribute("src");
-    refInfoEl.textContent = "";
-    btnClearRef.style.display = "none";
+  function renderRefList() {
+    if (!refListEl) return;
+    refListEl.innerHTML = "";
+    if (!refItems.length) {
+      refListEl.style.display = "none";
+      btnClearRef.style.display = "none";
+      return;
+    }
+    refListEl.style.display = "flex";
+    btnClearRef.style.display = "inline-block";
+    refItems.forEach((item, idx) => {
+      const card = document.createElement("div");
+      card.style.cssText = "display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:5px 8px;";
+      if (item.kind === "image" && item.dataUrl) {
+        const img = document.createElement("img");
+        img.src = item.dataUrl;
+        img.style.cssText = "max-height:46px;max-width:80px;border-radius:4px;border:1px solid #cbd5e1;";
+        card.appendChild(img);
+      }
+      const lbl = document.createElement("span");
+      lbl.style.cssText = "color:#0f172a;font-weight:600;font-size:12px;";
+      lbl.textContent = item.kind === "image"
+        ? `${item.name} (${item.width}×${item.height})`
+        : `📄 ${item.name} (${item.text.length} chars)`;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.textContent = "✕";
+      rm.title = "Remove attachment";
+      rm.style.cssText = "padding:1px 6px;color:#dc2626;font-size:11px;";
+      rm.addEventListener("click", () => {
+        refItems.splice(idx, 1);
+        renderRefList();
+      });
+      card.append(lbl, rm);
+      refListEl.appendChild(card);
+    });
   }
 
-  async function attachImageBlob(fileOrBlob, name = "pasted-screenshot.png") {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 1600;
-        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const mimeType = "image/jpeg";
-        const dataUrl = canvas.toDataURL(mimeType, 0.88);
-        const base64 = dataUrl.split(",")[1] || "";
-        refImage = { mimeType, base64, dataUrl };
-        refText = "";
-        refThumbEl.src = dataUrl;
-        refThumbEl.style.display = "block";
-        refInfoEl.textContent = `Screenshot/Image: ${name} (${canvas.width}×${canvas.height})`;
-        refPreviewEl.style.display = "flex";
-        btnClearRef.style.display = "inline-block";
-        statusAiEl.textContent = "Screenshot attached for AI reference.";
+  function clearReference() {
+    refItems = [];
+    refFileEl.value = "";
+    renderRefList();
+  }
+
+  function attachImageBlob(fileOrBlob, name = "pasted-screenshot.png") {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1600;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const mimeType = "image/jpeg";
+          const dataUrl = canvas.toDataURL(mimeType, 0.88);
+          const base64 = dataUrl.split(",")[1] || "";
+          refItems.push({
+            id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            kind: "image",
+            name,
+            mimeType,
+            base64,
+            dataUrl,
+            width: canvas.width,
+            height: canvas.height
+          });
+          renderRefList();
+          statusAiEl.textContent = `Attached ${refItems.length} reference file(s)/image(s).`;
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = reader.result;
       };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(fileOrBlob);
+      reader.readAsDataURL(fileOrBlob);
+    });
   }
 
   async function handleReferenceFile(file) {
@@ -2147,15 +2185,16 @@ function initAiAssistant() {
         const tmp = new DOMParser().parseFromString(extracted, "text/html");
         extracted = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
       }
-      refText = extracted.trim();
-      refImage = null;
-      refThumbEl.style.display = "none";
-      refInfoEl.textContent = `Document: ${file.name} (${refText.length} chars extracted)`;
-      refPreviewEl.style.display = "flex";
-      btnClearRef.style.display = "inline-block";
-      statusAiEl.textContent = `Attached ${file.name} as reference.`;
+      refItems.push({
+        id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: "doc",
+        name: file.name,
+        text: extracted.trim()
+      });
+      renderRefList();
+      statusAiEl.textContent = `Attached ${refItems.length} reference file(s)/image(s).`;
     } catch (err) {
-      statusAiEl.textContent = `Could not read file: ${err.message}`;
+      statusAiEl.textContent = `Could not read ${file.name}: ${err.message}`;
     }
   }
 
@@ -2190,29 +2229,35 @@ function initAiAssistant() {
 
   document.getElementById("btnAiTrainUpload")?.addEventListener("click", () => trainFileEl?.click());
   trainFileEl?.addEventListener("change", async (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    try {
-      const { importDocumentFile } = await import("./core/importers.js");
-      const res = await importDocumentFile(f);
-      let extracted = res.content || "";
-      if (res.type === "html") {
-        const tmp = new DOMParser().parseFromString(extracted, "text/html");
-        extracted = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
+    const files = [...(e.target.files || [])];
+    if (!files.length) return;
+    let added = 0;
+    for (const f of files) {
+      try {
+        const { importDocumentFile } = await import("./core/importers.js");
+        const res = await importDocumentFile(f);
+        let extracted = res.content || "";
+        if (res.type === "html") {
+          const tmp = new DOMParser().parseFromString(extracted, "text/html");
+          extracted = tmp.body ? (tmp.body.innerText || tmp.body.textContent || "") : "";
+        }
+        const cleanTxt = extracted.trim();
+        if (!cleanTxt) continue;
+        aiTrainingData.samples.push({
+          id: `sample_${Date.now()}_${added}`,
+          title: f.name,
+          docType: docTypeEl.value || "official_letter",
+          text: cleanTxt.slice(0, 6000)
+        });
+        added++;
+      } catch (err) {
+        statusAiEl.textContent = `✗ Could not load ${f.name}: ${err.message}`;
       }
-      const cleanTxt = extracted.trim();
-      if (!cleanTxt) throw new Error("No text found in file.");
-      aiTrainingData.samples.push({
-        id: `sample_${Date.now()}`,
-        title: f.name,
-        docType: docTypeEl.value || "official_letter",
-        text: cleanTxt.slice(0, 6000)
-      });
+    }
+    if (added) {
       await persistTraining();
       renderTrainingSamples();
-      statusAiEl.textContent = `✓ Added "${f.name}" to AI training samples.`;
-    } catch (err) {
-      statusAiEl.textContent = `✗ Could not load sample: ${err.message}`;
+      statusAiEl.textContent = `✓ Added ${added} file(s) to AI training samples.`;
     }
     trainFileEl.value = "";
   });
@@ -2259,9 +2304,12 @@ function initAiAssistant() {
   });
 
   btnAttachRef.addEventListener("click", () => refFileEl.click());
-  refFileEl.addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (f) handleReferenceFile(f);
+  refFileEl.addEventListener("change", async (e) => {
+    const files = [...(e.target.files || [])];
+    for (const f of files) {
+      await handleReferenceFile(f);
+    }
+    refFileEl.value = "";
   });
   btnClearRef.addEventListener("click", clearReference);
 
@@ -2311,8 +2359,8 @@ function initAiAssistant() {
         docType: docTypeEl.value,
         prompt: promptEl.value,
         currentText: inputEl.innerText || "",
-        referenceText: refText,
-        referenceImage: refImage,
+        referenceDocs: refItems.filter(i => i.kind === "doc"),
+        referenceImages: refItems.filter(i => i.kind === "image"),
         usePlaceholders: placeholdersEl.checked,
         training: aiTrainingData
       });

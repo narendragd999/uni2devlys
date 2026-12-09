@@ -79,14 +79,22 @@ export function buildSystemPrompt(docType = "official_letter", usePlaceholders =
   return lines.join("\n");
 }
 
-export function buildUserInstruction({ docType, prompt, currentText, referenceText }) {
+export function buildUserInstruction({ docType, prompt, currentText, referenceText, referenceDocs }) {
   const parts = [];
   if (prompt && prompt.trim()) {
     parts.push(`User instruction:\n${prompt.trim()}`);
   }
-  if (referenceText && referenceText.trim()) {
-    const trimmedRef = referenceText.trim().slice(0, 40000);
-    parts.push(`Reference document content:\n---\n${trimmedRef}\n---`);
+  const docs = Array.isArray(referenceDocs) && referenceDocs.length
+    ? referenceDocs
+    : (referenceText && referenceText.trim() ? [{ name: "Reference Document", text: referenceText.trim() }] : []);
+  if (docs.length) {
+    let remaining = 40000;
+    docs.forEach((doc, idx) => {
+      if (!doc?.text || !doc.text.trim() || remaining <= 0) return;
+      const chunk = doc.text.trim().slice(0, remaining);
+      remaining -= chunk.length;
+      parts.push(`Reference document ${idx + 1} (${doc.name || "Document"}):\n---\n${chunk}\n---`);
+    });
   }
   if ((docType === "polish" || docType === "translate_hi") && currentText && currentText.trim()) {
     parts.push(`Current editor text to process:\n---\n${currentText.trim().slice(0, 40000)}\n---`);
@@ -107,7 +115,9 @@ export function buildAiRequest({
   prompt = "",
   currentText = "",
   referenceText = "",
+  referenceDocs = [],
   referenceImage = null,
+  referenceImages = [],
   usePlaceholders = false,
   customBaseUrl = "",
   training = null
@@ -115,20 +125,26 @@ export function buildAiRequest({
   const key = (apiKey || "").trim();
   if (!key) throw new Error("Please enter an API key first.");
 
+  const imgs = Array.isArray(referenceImages) && referenceImages.length
+    ? referenceImages.filter(img => img && (img.base64 || img.dataUrl))
+    : (referenceImage && (referenceImage.base64 || referenceImage.dataUrl) ? [referenceImage] : []);
+
   const systemPrompt = buildSystemPrompt(docType, usePlaceholders, training);
-  const userText = buildUserInstruction({ docType, prompt, currentText, referenceText });
+  const userText = buildUserInstruction({ docType, prompt, currentText, referenceText, referenceDocs });
 
   if (provider === "gemini") {
     const chosenModel = model || AI_PROVIDERS.gemini.models[0].id;
     const parts = [{ text: userText }];
-    if (referenceImage && referenceImage.base64) {
-      parts.push({
-        inline_data: {
-          mime_type: referenceImage.mimeType || "image/png",
-          data: referenceImage.base64
-        }
-      });
-    }
+    imgs.forEach(img => {
+      if (img.base64) {
+        parts.push({
+          inline_data: {
+            mime_type: img.mimeType || "image/png",
+            data: img.base64
+          }
+        });
+      }
+    });
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(key)}`,
       useProxy: false,
@@ -144,7 +160,7 @@ export function buildAiRequest({
   // OpenAI-compatible (NVIDIA NIM, Groq, OpenAI, Custom)
   const providerCfg = AI_PROVIDERS[provider] || AI_PROVIDERS.nvidia;
   let chosenModel = model || providerCfg.models[0].id;
-  if (referenceImage && provider === "nvidia") {
+  if (imgs.length && provider === "nvidia") {
     const modelMeta = providerCfg.models.find(m => m.id === chosenModel);
     const looksVision = /vl|vision|multimodal|e2b|e4b|gemma-3/i.test(chosenModel);
     if ((modelMeta && !modelMeta.vision) || (!modelMeta && !looksVision)) {
@@ -156,10 +172,11 @@ export function buildAiRequest({
     ? customBaseUrl.trim()
     : providerCfg.endpoint;
 
-  const userContent = referenceImage && referenceImage.dataUrl
+  const validImgUrls = imgs.filter(img => img.dataUrl);
+  const userContent = validImgUrls.length
     ? [
         { type: "text", text: userText },
-        { type: "image_url", image_url: { url: referenceImage.dataUrl } }
+        ...validImgUrls.map(img => ({ type: "image_url", image_url: { url: img.dataUrl } }))
       ]
     : userText;
 

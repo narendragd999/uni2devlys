@@ -79,4 +79,25 @@ describe("AI Letter Writer", () => {
     expect(sysText).toContain("Sign as सूचना सहायक, सलूम्बर");
     expect(sysText).toContain("सेवा में, श्रीमान्...");
   });
+
+  it("supports multiple reference documents and multiple screenshots in a single request", () => {
+    const req = buildAiRequest({
+      provider: "gemini",
+      apiKey: "AIzaTestKey123",
+      model: "gemini-3.8-flash",
+      docType: "reply_reference",
+      prompt: "Combine all references",
+      referenceDocs: [
+        { name: "order1.pdf", text: "First order text" },
+        { name: "order2.docx", text: "Second order text" }
+      ],
+      referenceImages: [
+        { mimeType: "image/jpeg", base64: "AA==", dataUrl: "data:image/jpeg;base64,AA==" },
+        { mimeType: "image/jpeg", base64: "BB==", dataUrl: "data:image/jpeg;base64,BB==" }
+      ]
+    });
+    expect(req.body.contents[0].parts).toHaveLength(3);
+    expect(req.body.contents[0].parts[0].text).toContain("order1.pdf");
+    expect(req.body.contents[0].parts[0].text).toContain("order2.docx");
+  });
 });

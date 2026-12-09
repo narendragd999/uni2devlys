@@ -457,7 +457,7 @@
             <strong>Trained Sample Letters / Orders:</strong>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button id="btnAiTrainFromEditor" type="button" style="padding:4px 9px;font-size:12px;">+ Save Current Editor as Sample</button>
-              <input type="file" id="aiTrainFileInput" accept=".pdf,.docx,.txt,.md" style="display:none;" />
+              <input type="file" id="aiTrainFileInput" accept=".pdf,.docx,.txt,.md" multiple style="display:none;" />
               <button id="btnAiTrainUpload" type="button" style="padding:4px 9px;font-size:12px;">+ Upload Sample (.docx/.pdf/.txt)</button>
             </div>
           </div>
@@ -473,15 +473,12 @@
             <span style="color:#475569;">Upload <code>.png/.jpg/.pdf/.docx/.txt</code> or press <code>Ctrl+V</code> here to paste a screenshot.</span>
           </div>
           <div style="display:flex;gap:6px;">
-            <input type="file" id="aiRefFileInput" accept="image/*,.pdf,.docx,.txt,.md" style="display:none;" />
-            <button id="btnAiAttachRef" type="button" style="padding:4px 10px;">📎 Attach File / Image</button>
-            <button id="btnAiClearRef" type="button" style="display:none;padding:4px 9px;color:#dc2626;">✕ Clear</button>
+            <input type="file" id="aiRefFileInput" accept="image/*,.pdf,.docx,.txt,.md" multiple style="display:none;" />
+            <button id="btnAiAttachRef" type="button" style="padding:4px 10px;">📎 Attach File(s) / Image(s)</button>
+            <button id="btnAiClearRef" type="button" style="display:none;padding:4px 9px;color:#dc2626;">✕ Clear All</button>
           </div>
         </div>
-        <div id="aiRefPreview" style="display:none;margin-top:8px;align-items:center;gap:10px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:6px 10px;">
-          <img id="aiRefThumb" style="display:none;max-height:64px;max-width:120px;border-radius:4px;border:1px solid #cbd5e1;" />
-          <span id="aiRefInfo" style="color:#0f172a;font-weight:600;"></span>
-        </div>
+        <div id="aiRefList" style="display:none;margin-top:8px;flex-wrap:wrap;gap:8px;"></div>
       </div>
 
       <label style="font-size:13px;font-weight:600;">
