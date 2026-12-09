@@ -196,3 +196,17 @@ export async function saveAiSettings(settings) {
   };
   await db.put("meta", toStore, "ai_settings");
 }
+
+export async function getSavedSignature() {
+  const db = await getDb();
+  return (await db.get("meta", "saved_signature")) || null;
+}
+
+export async function saveSignatureData(sig) {
+  const db = await getDb();
+  if (!sig) {
+    await db.delete("meta", "saved_signature");
+    return;
+  }
+  await db.put("meta", sig, "saved_signature");
+}

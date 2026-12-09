@@ -33,7 +33,9 @@ import {
   exportAllData,
   importAllData,
   getAiSettings,
-  saveAiSettings
+  saveAiSettings,
+  getSavedSignature,
+  saveSignatureData
 } from "./core/storage.js";
 import { AI_PROVIDERS, fetchAvailableModels, generateLetterWithAI } from "./core/ai-writer.js";
 
@@ -81,6 +83,7 @@ const placeholderModalEl = document.getElementById("placeholderModal");
 const placeholderFieldsEl = document.getElementById("placeholderFields");
 const helpModalEl = document.getElementById("helpModal");
 const aiModalEl = document.getElementById("aiModal");
+const sigModalEl = document.getElementById("sigModal");
 
 const modeBtns = document.querySelectorAll(".mode-btn");
 const editorSizeEl = document.getElementById("editorSizeInput");
@@ -542,6 +545,7 @@ function closeAllModals() {
   placeholderModalEl.style.display = "none";
   helpModalEl.style.display = "none";
   if (aiModalEl) aiModalEl.style.display = "none";
+  if (sigModalEl) sigModalEl.style.display = "none";
   closeAllDropdowns();
 }
 
@@ -559,7 +563,7 @@ document.addEventListener("keydown", (e) => {
     setFocusPane("split");
   }
 });
-[tplModalEl, placeholderModalEl, helpModalEl, aiModalEl].filter(Boolean).forEach(m => {
+[tplModalEl, placeholderModalEl, helpModalEl, aiModalEl, sigModalEl].filter(Boolean).forEach(m => {
   m.addEventListener("click", (e) => {
     if (e.target === m) closeAllModals();
   });
@@ -1948,6 +1952,7 @@ async function bootstrap() {
   }
   refreshFontWarning();
   initAiAssistant();
+  initSignaturePad();
   initAdSense();
 }
 
@@ -1968,6 +1973,7 @@ function initAiAssistant() {
   const apiKeyEl = document.getElementById("aiApiKeyInput");
   const rememberEl = document.getElementById("chkAiRememberKey");
   const docTypeEl = document.getElementById("aiDocTypeSelect");
+  const letterpadSelEl = document.getElementById("aiLetterpadSelect");
   const placeholdersEl = document.getElementById("chkAiPlaceholders");
   const promptEl = document.getElementById("aiPromptInput");
   const outputEl = document.getElementById("aiOutputText");
@@ -2215,12 +2221,25 @@ function initAiAssistant() {
     }
   });
 
+  if (docTypeEl && letterpadSelEl) {
+    docTypeEl.addEventListener("change", () => {
+      if (docTypeEl.value === "application") letterpadSelEl.value = "without";
+      else if (["office_order", "memo", "official_letter", "circular", "meeting_notice"].includes(docTypeEl.value)) {
+        letterpadSelEl.value = "keep";
+      }
+    });
+  }
+
   document.getElementById("btnAiReplaceEditor").addEventListener("click", () => {
     const text = outputEl.value.trim();
     if (!text) return;
+    if (letterpadSelEl && letterpadSelEl.value !== "keep") {
+      chkTemplateEl.checked = letterpadSelEl.value === "with";
+      saveTemplateAndRecompute(false);
+    }
     setEditorFromMarkdown(text);
     aiModalEl.style.display = "none";
-    statusEl.textContent = "Inserted AI-generated letter and converted to DevLys 010.";
+    statusEl.textContent = "Inserted AI-generated draft and converted to DevLys 010.";
   });
 
   document.getElementById("btnAiInsertCursor").addEventListener("click", () => {
@@ -2232,6 +2251,198 @@ function initAiAssistant() {
     recompute();
     statusEl.textContent = "Inserted AI draft at cursor.";
   });
+}
+
+/**
+ * Gesture-based Manual Signature Pad (mouse / touch / stylus) with local IndexedDB persistence.
+ */
+function initSignaturePad() {
+  const btnOpen = document.getElementById("fmtSignature");
+  const canvas = document.getElementById("sigCanvas");
+  if (!btnOpen || !sigModalEl || !canvas) return;
+
+  const ctx = canvas.getContext("2d");
+  const colorEl = document.getElementById("sigColorInput");
+  const strokeEl = document.getElementById("sigStrokeSelect");
+  const widthEl = document.getElementById("sigWidthInput");
+  const alignEl = document.getElementById("sigAlignSelect");
+  const uploadEl = document.getElementById("sigUploadInput");
+
+  let drawing = false;
+  let hasInk = false;
+  let lastPt = null;
+
+  function getPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  function clearCanvas() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hasInk = false;
+  }
+
+  function exportTrimmedSignature() {
+    if (!hasInk) return null;
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const { data, width, height } = imgData;
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    const pad = 8;
+    const sx = Math.max(0, minX - pad);
+    const sy = Math.max(0, minY - pad);
+    const sw = Math.min(width - sx, maxX - minX + 1 + pad * 2);
+    const sh = Math.min(height - sy, maxY - minY + 1 + pad * 2);
+    const out = document.createElement("canvas");
+    out.width = sw;
+    out.height = sh;
+    const octx = out.getContext("2d");
+    octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+    const targetW = Math.max(60, Math.min(280, parseInt(widthEl.value, 10) || 130));
+    const targetH = Math.max(20, Math.round(targetW * (sh / sw)));
+    return { dataUrl: out.toDataURL("image/png"), width: targetW, height: targetH };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    drawing = true;
+    hasInk = true;
+    lastPt = getPoint(e);
+    ctx.strokeStyle = colorEl.value || "#0f172a";
+    ctx.lineWidth = parseFloat(strokeEl.value) || 2.8;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(lastPt.x, lastPt.y);
+    ctx.lineTo(lastPt.x + 0.01, lastPt.y + 0.01);
+    ctx.stroke();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing || !lastPt) return;
+    const pt = getPoint(e);
+    ctx.beginPath();
+    ctx.moveTo(lastPt.x, lastPt.y);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+    lastPt = pt;
+  });
+
+  const stopDrawing = () => {
+    drawing = false;
+    lastPt = null;
+  };
+  canvas.addEventListener("pointerup", stopDrawing);
+  canvas.addEventListener("pointercancel", stopDrawing);
+
+  btnOpen.addEventListener("mousedown", (e) => e.preventDefault());
+  btnOpen.addEventListener("click", async () => {
+    closeAllDropdowns();
+    sigModalEl.style.display = "flex";
+    const saved = await getSavedSignature();
+    if (saved && saved.dataUrl && !hasInk) {
+      const img = new Image();
+      img.onload = () => {
+        clearCanvas();
+        const scale = Math.min((canvas.width - 20) / img.width, (canvas.height - 20) / img.height, 1);
+        const dw = Math.round(img.width * scale);
+        const dh = Math.round(img.height * scale);
+        ctx.drawImage(img, Math.round((canvas.width - dw) / 2), Math.round((canvas.height - dh) / 2), dw, dh);
+        hasInk = true;
+      };
+      img.src = saved.dataUrl;
+      if (saved.width) widthEl.value = saved.width;
+    }
+  });
+
+  document.getElementById("btnCloseSig").addEventListener("click", () => {
+    sigModalEl.style.display = "none";
+  });
+
+  document.getElementById("btnSigClear").addEventListener("click", async () => {
+    clearCanvas();
+    await saveSignatureData(null);
+  });
+
+  document.getElementById("btnSigUpload").addEventListener("click", () => uploadEl.click());
+  uploadEl.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        clearCanvas();
+        const scale = Math.min((canvas.width - 20) / img.width, (canvas.height - 20) / img.height);
+        const dw = Math.round(img.width * scale);
+        const dh = Math.round(img.height * scale);
+        ctx.drawImage(img, Math.round((canvas.width - dw) / 2), Math.round((canvas.height - dh) / 2), dw, dh);
+        hasInk = true;
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+    uploadEl.value = "";
+  });
+
+  async function insertSignature(mode) {
+    const sig = exportTrimmedSignature();
+    if (!sig) {
+      alert("Please draw or upload a signature first.");
+      return;
+    }
+    await saveSignatureData(sig);
+    const align = alignEl.value || "right";
+    const imgHtml = `<img src="${sig.dataUrl}" width="${sig.width}" height="${sig.height}" style="max-width:100%;height:auto;" />`;
+    sigModalEl.style.display = "none";
+
+    if (mode === "cursor") {
+      inputEl.focus();
+      document.execCommand("insertHTML", false, `<p style="text-align:${align};">${imgHtml}</p>`);
+      recompute();
+      statusEl.textContent = "Inserted signature at cursor.";
+      return;
+    }
+
+    const sigP = document.createElement("p");
+    sigP.style.textAlign = align;
+    sigP.innerHTML = imgHtml;
+
+    // Insert right before officer/applicant name or right after भवदीय/प्रार्थी if present near bottom
+    const children = [...inputEl.children];
+    let inserted = false;
+    for (let i = children.length - 1; i >= Math.max(0, children.length - 6); i--) {
+      const t = (children[i].textContent || "").trim();
+      if (/^(?:\(|भवदीय|प्रार्थी|अधिकृत|जिला\s+अधिकारी|प्रभारी)/i.test(t)) {
+        const targetNode = /^भवदीय|^प्रार्थी/i.test(t) ? children[i].nextSibling : children[i];
+        inputEl.insertBefore(sigP, targetNode);
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted) inputEl.appendChild(sigP);
+    recompute();
+    statusEl.textContent = "Inserted manual signature above signature block.";
+  }
+
+  document.getElementById("btnSigInsertCursor").addEventListener("click", () => insertSignature("cursor"));
+  document.getElementById("btnSigInsertBottom").addEventListener("click", () => insertSignature("bottom"));
 }
 
 /**

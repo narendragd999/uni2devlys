@@ -39,6 +39,7 @@ const DOC_TYPE_HINTS = {
   office_order: "कार्यालय आदेश (Office Order) — formal numbered order format with क्रम संख्या, विषय, आदेश बिंदुओं, and भवदीय/हस्ताक्षर block.",
   memo: "कार्यालय ज्ञापन / स्पष्टीकरण (Office Memo / Clarification Notice) — formal memo format with विषय, स्पष्टीकरण विवरण, समय-सीमा, and हस्ताक्षर block.",
   official_letter: "विभागीय पत्र (Official Government Letter) — प्रेषिती (प्रति), विषय, संदर्भ, महोदय, मुख्य विवरण, and भवदीय block.",
+  application: "प्रार्थना पत्र / आवेदन (Formal Hindi Application) — 'सेवा में, श्रीमान् ...', विषय, महोदय, 'सविनय निवेदन है कि ...', 'अतः श्रीमान् जी से निवेदन है कि ...', सधन्यवाद, दिनांक, भवदीय/प्रार्थी।",
   circular: "परिपत्र (Circular / Guidelines) — formal circular addressed to all concerned officers/departments with clear bullet/numbered instructions.",
   meeting_notice: "बैठक सूचना (Meeting Notice) — date, time, venue, agenda table/points, and attendance instruction.",
   reply_reference: "Write a formal Hindi official reply/action letter based directly on the attached reference document or screenshot.",

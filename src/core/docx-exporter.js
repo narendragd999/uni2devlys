@@ -29,6 +29,13 @@ function parsePtSize(customSize, fallbackPt) {
 function makeTextRuns(runs, hFont, eFont, hSize, eSize, forceBold = false) {
   return runs.map(r => {
     if (r.isBreak) return new TextRun({ break: 1 });
+    if (r.isImage && r.src && r.src.startsWith("data:image/")) {
+      return new ImageRun({
+        data: dataUrlToUint8Array(r.src),
+        transformation: { width: r.width || 130, height: r.height || 55 },
+        type: r.src.startsWith("data:image/jpeg") ? "jpg" : "png"
+      });
+    }
     const f = r.customFont || (r.isHindi ? hFont : eFont);
     const pt = parsePtSize(r.customSize, r.isHindi ? hSize : eSize);
     return new TextRun({
