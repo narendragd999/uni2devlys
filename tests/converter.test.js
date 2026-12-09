@@ -20,12 +20,14 @@ describe("Unicode -> DevLys 010 Converter", () => {
     expect(convertDevanagariRun("क्रमांक")).toBe("Øekad");
   });
 
-  it("handles conjuncts, reph, chhoti ee, and nukta", () => {
+  it("handles conjuncts, reph, chhoti ee, nukta, and trailing halant", () => {
     expect(convertDevanagariRun("प्रौद्योगिकी")).toBe("izkS|ksfxdh");
     expect(convertDevanagariRun("निर्देश")).toBe("funsZ'k");
     expect(convertDevanagariRun("जिला")).toBe("ftyk");
     expect(convertDevanagariRun("सलूम्बर")).toBe("lywEcj");
     expect(convertDevanagariRun("फ़ाइल")).toBe("Q+kby");
+    expect(convertDevanagariRun("श्रीमान्")).toBe("Jheku~");
+    expect(convertDevanagariRun("अर्थात्")).toBe("vFkkZr~");
   });
 
   it("supports custom word overrides", () => {

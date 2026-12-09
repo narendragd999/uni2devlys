@@ -134,9 +134,15 @@ export function convertDevanagariRun(raw) {
           const endIdx = i + matched.length;
           if (endIdx < n && text[endIdx] === HALANT) {
             if (CONJUNCTS_HALF[matched]) {
+              const afterHalant = endIdx + 1;
+              if (afterHalant >= n || !CONSONANTS_FULL[text[afterHalant]]) {
+                cluster.push(CONJUNCTS_FULL[matched] + "~");
+                i = afterHalant;
+                trailingHalant = true;
+                break;
+              }
               cluster.push(CONJUNCTS_HALF[matched]);
-              i = endIdx + 1;
-              if (i >= n || !CONSONANTS_FULL[text[i]]) { trailingHalant = true; break; }
+              i = afterHalant;
               continue;
             }
           } else {
@@ -150,8 +156,13 @@ export function convertDevanagariRun(raw) {
         if (i < n && text[i] === NUKTA) { hasNukta = true; i++; }
         if (i < n && text[i] === HALANT) {
           i++;
+          if (i >= n || !CONSONANTS_FULL[text[i]]) {
+            const full = hasNukta ? (NUKTA_FULL[c] || CONSONANTS_FULL[c] + "+") : CONSONANTS_FULL[c];
+            cluster.push(full + "~");
+            trailingHalant = true;
+            break;
+          }
           cluster.push(hasNukta ? (NUKTA_HALF[c] || CONSONANTS_HALF[c] + "+") : CONSONANTS_HALF[c]);
-          if (i >= n || !CONSONANTS_FULL[text[i]]) { trailingHalant = true; break; }
         } else {
           cluster.push(hasNukta ? (NUKTA_FULL[c] || CONSONANTS_FULL[c] + "+") : CONSONANTS_FULL[c]);
           break;
