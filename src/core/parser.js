@@ -559,6 +559,19 @@ export function getParagraphFormatting(blk) {
   let afterPt = 0;
   let indentPt = blk.customIndentPt || 0;
   let firstLinePt = blk.customFirstLinePt || 0;
+  let stripLeadingNbsp = 0;
+
+  // Snap leading Tab-inserted \u00a0 runs (>= 4 spaces) to exact 36pt (0.5in) tab stops
+  // so multiple tabbed lines align identically regardless of DevLys vs Times New Roman space widths.
+  if (!indentPt && !blk.align && blk.lines && blk.lines.length === 1 && blk.lines[0].length) {
+    const firstTxt = blk.lines[0][0].text || "";
+    const tabMatch = /^(\u00a0{4,}| {4,})/.exec(firstTxt);
+    if (tabMatch) {
+      stripLeadingNbsp = tabMatch[1].length;
+      const tabStops = Math.max(1, Math.round(stripLeadingNbsp / 6));
+      indentPt = tabStops * 36;
+    }
+  }
   if (blk.kind === "heading") {
     beforePt = 4;
     afterPt = 3;
@@ -586,7 +599,7 @@ export function getParagraphFormatting(blk) {
     firstLinePt = 36;
   }
 
-  return { align, beforePt, afterPt, indentPt, firstLinePt };
+  return { align, beforePt, afterPt, indentPt, firstLinePt, stripLeadingNbsp };
 }
 
 export function isDuplicateTopRefBlock(blk, kramankText = "", dinankText = "") {
@@ -687,9 +700,14 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       parts.push(`<p style="margin-top:0pt;margin-bottom:0pt;line-height:${lineSp};">&nbsp;</p>`);
       continue;
     }
-    const renderedLines = blk.lines.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join(""));
-    const inner = renderedLines.map((ln, idx) => (ln || (idx === renderedLines.length - 1 ? "&nbsp;" : ""))).join("<br/>") || "&nbsp;";
     const fmt = getParagraphFormatting(blk);
+    const linesForRender = fmt.stripLeadingNbsp > 0
+      ? blk.lines.map((l, idx) => idx === 0 && l.length
+          ? [{ ...l[0], text: (l[0].text || "").slice(fmt.stripLeadingNbsp) }, ...l.slice(1)]
+          : l)
+      : blk.lines;
+    const renderedLines = linesForRender.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join(""));
+    const inner = renderedLines.map((ln, idx) => (ln || (idx === renderedLines.length - 1 ? "&nbsp;" : ""))).join("<br/>") || "&nbsp;";
     const indentCss = `${fmt.indentPt > 0 ? `margin-left:${fmt.indentPt}pt;` : ""}${fmt.firstLinePt > 0 ? `text-indent:${fmt.firstLinePt}pt;` : ""}`;
     const alignCss = fmt.align === "right"
       ? "margin-left:52%;text-align:center;"

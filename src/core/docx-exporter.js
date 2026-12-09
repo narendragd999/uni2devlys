@@ -296,12 +296,17 @@ export async function generateDocxBlob({
       continue;
     }
 
+    const fmt = getParagraphFormatting(blk);
+    const linesForDocx = fmt.stripLeadingNbsp > 0
+      ? blk.lines.map((l, idx) => idx === 0 && l.length
+          ? [{ ...l[0], text: (l[0].text || "").slice(fmt.stripLeadingNbsp) }, ...l.slice(1)]
+          : l)
+      : blk.lines;
     const pRuns = [];
-    blk.lines.forEach((l, lIdx) => {
+    linesForDocx.forEach((l, lIdx) => {
       if (lIdx > 0) pRuns.push(new TextRun({ break: 1 }));
       pRuns.push(...makeTextRuns(l, hFont, eFont, hSize, eSize, blk.kind === "heading"));
     });
-    const fmt = getParagraphFormatting(blk);
     let pIndent;
     if (fmt.align === "right") {
       pIndent = { left: 4680 };
