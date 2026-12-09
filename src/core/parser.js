@@ -47,14 +47,16 @@ export function applySignatureAlignment(blocks, { autoJustify = true, autoSig = 
       } else if (autoSig && SIG_START_RE.test(firstLine)) {
         if (!blk.align) blk.align = "right";
         if (blk.lines.length < 2) {
-          for (let j = i + 1; j < blocks.length && j <= i + 2; j++) {
+          for (let j = i + 1; j < blocks.length && j <= i + 3; j++) {
             const nxt = blocks[j];
+            if (nxt.isBlank) continue;
             if ((nxt.kind !== "paragraph" && nxt.kind !== "heading") || !nxt.lines || !nxt.lines.length) break;
-            if (nxt.align) break;
+            const hasImg = nxt.lines.some(l => l.some(r => r.isImage));
+            if (nxt.align && nxt.align !== "right") break;
             const nxtFirst = nxt.lines[0].map(r => r.text).join("").trim();
-            if (SIG_STOP_RE.test(nxtFirst) || nxtFirst.length > 60) break;
+            if (!hasImg && (SIG_STOP_RE.test(nxtFirst) || nxtFirst.length > 60)) break;
             nxt.align = "right";
-            if (nxt.lines.length >= 2) break;
+            if (!hasImg && nxt.lines.length >= 2) break;
           }
         }
       } else if (autoJustify && fullText.length >= 120 && !blk.align) {
@@ -232,7 +234,7 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
   }
 
   function getNodeAlign(el) {
-    const a = (el.style && el.style.textAlign) || el.getAttribute("align") || "";
+    const a = (el.getAttribute && el.getAttribute("data-align")) || (el.style && el.style.textAlign) || el.getAttribute("align") || "";
     const al = a.toLowerCase();
     return ["left", "center", "right", "justify"].includes(al) ? al : null;
   }

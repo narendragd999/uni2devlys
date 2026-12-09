@@ -60,4 +60,13 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(out).toContain(">&nbsp;</p>");
     expect(out).toContain('src="data:image/png;base64,AA=="');
   });
+
+  it("keeps signature image and name block aligned together below भवदीय", () => {
+    const html = `<p>भवदीय,</p><p data-align="right" style="margin-left:52%;text-align:center;"><img src="data:image/png;base64,AA==" width="120" height="40" /></p><p>(अधिकारी का नाम)</p>`;
+    const blocks = parseRichHtml(html, "auto", { autoSig: true });
+    expect(blocks).toHaveLength(3);
+    expect(blocks[0].align).toBe("right");
+    expect(blocks[1].align).toBe("right");
+    expect(blocks[2].align).toBe("right");
+  });
 });

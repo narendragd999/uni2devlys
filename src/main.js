@@ -2561,36 +2561,68 @@ function initSignaturePad() {
     }
     await saveSignatureData(sig);
     const align = alignEl.value || "right";
-    const imgHtml = `<img src="${sig.dataUrl}" width="${sig.width}" height="${sig.height}" style="max-width:100%;height:auto;" />`;
+    const imgHtml = `<img data-signature="1" src="${sig.dataUrl}" width="${sig.width}" height="${sig.height}" style="max-width:100%;height:auto;" />`;
+    const pStyle = align === "right"
+      ? "margin-left:52%;text-align:center;margin-top:4pt;margin-bottom:4pt;"
+      : `text-align:${align};margin-top:4pt;margin-bottom:4pt;`;
     sigModalEl.style.display = "none";
 
     if (mode === "cursor") {
       inputEl.focus();
-      document.execCommand("insertHTML", false, `<p style="text-align:${align};">${imgHtml}</p>`);
+      document.execCommand("insertHTML", false, `<p data-align="${align}" style="${pStyle}">${imgHtml}</p>`);
       recompute();
       statusEl.textContent = "Inserted signature at cursor.";
       return;
     }
 
+    // Replace previous bottom signature if present so re-signing doesn't duplicate
+    inputEl.querySelectorAll('img[data-signature="1"]').forEach(oldImg => {
+      const parentP = oldImg.closest("p, div");
+      if (parentP && parentP !== inputEl && !(parentP.textContent || "").trim()) parentP.remove();
+      else oldImg.remove();
+    });
+
     const sigP = document.createElement("p");
-    sigP.style.textAlign = align;
+    sigP.setAttribute("data-align", align);
+    sigP.style.cssText = pStyle;
     sigP.innerHTML = imgHtml;
 
-    // Insert right before officer/applicant name or right after भवदीय/प्रार्थी if present near bottom
     const children = [...inputEl.children];
     let inserted = false;
-    for (let i = children.length - 1; i >= Math.max(0, children.length - 6); i--) {
-      const t = (children[i].textContent || "").trim();
-      if (/^(?:\(|भवदीय|प्रार्थी|अधिकृत|जिला\s+अधिकारी|प्रभारी)/i.test(t)) {
-        const targetNode = /^भवदीय|^प्रार्थी/i.test(t) ? children[i].nextSibling : children[i];
-        inputEl.insertBefore(sigP, targetNode);
+    // 1) Prefer placing directly below भवदीय / प्रार्थी / विनीत / आवेदक
+    for (let i = children.length - 1; i >= Math.max(0, children.length - 8); i--) {
+      const el = children[i];
+      const t = (el.textContent || "").trim();
+      if (/^(?:भवदीय|प्रार्थी|विनीत|आवेदक)\b/i.test(t)) {
+        const linesHtml = el.innerHTML.split(/<br\s*\/?>/i);
+        if (linesHtml.length > 1) {
+          const restHtml = linesHtml.slice(1).join("<br>");
+          el.innerHTML = linesHtml[0];
+          const afterP = document.createElement("p");
+          afterP.innerHTML = restHtml;
+          inputEl.insertBefore(afterP, el.nextSibling);
+          inputEl.insertBefore(sigP, afterP);
+        } else {
+          inputEl.insertBefore(sigP, el.nextSibling);
+        }
         inserted = true;
         break;
       }
     }
+    // 2) Fallback: place directly above (नाम) / [अपना...] / अधिकृत अधिकारी
+    if (!inserted) {
+      for (let i = children.length - 1; i >= Math.max(0, children.length - 8); i--) {
+        const t = (children[i].textContent || "").trim();
+        if (/^(?:\(|\[अपना|अधिकृत|जिला\s+अधिकारी|प्रभारी)/i.test(t)) {
+          inputEl.insertBefore(sigP, children[i]);
+          inserted = true;
+          break;
+        }
+      }
+    }
     if (!inserted) inputEl.appendChild(sigP);
     recompute();
-    statusEl.textContent = "Inserted manual signature above signature block.";
+    statusEl.textContent = "Inserted manual signature below closing salutation.";
   }
 
   document.getElementById("btnSigInsertCursor").addEventListener("click", () => insertSignature("cursor"));
