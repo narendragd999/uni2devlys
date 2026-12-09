@@ -149,4 +149,12 @@ describe("Markdown & Rich HTML Parsers", () => {
     const out = blocksToWordHtml(blocks, "DevLys 010", "Times New Roman", 14, 12);
     expect(out).toContain("&nbsp;</p>");
   });
+
+  it("preserves Tab non-breaking spaces and CSS indents before DevLys spans in preview", () => {
+    const htmlIn = `<p>lsok esa]</p><p>\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0<span style="font-family:'Kruti Dev 010';">Jheku~</span></p><p style="margin-left:36pt;">bfUnjk</p>`;
+    const blocks = parseRichHtml(htmlIn, "devlys");
+    const out = blocksToWordHtml(blocks, "Kruti Dev 010", "Times New Roman", 12, 12);
+    expect(out).toContain("\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0");
+    expect(out).toContain("margin-left:36pt;");
+  });
 });

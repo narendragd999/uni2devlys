@@ -256,7 +256,7 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
   function walk(node, b, it, u, cFont, cSize, listType, cColor = null, cBg = null) {
     if (node.nodeType === 3) {
       const txt = stripInvisibles(node.nodeValue);
-      if (!txt.trim() && !curLine.length) return;
+      if (!txt.trim() && !txt.includes("\u00a0") && !curLine.length) return;
       if (!curBlock) curBlock = { kind: "paragraph", lines: [] };
       curLine.push(...makeRuns(txt, b, it, u, cFont, cSize, cColor, cBg));
       return;
@@ -354,6 +354,26 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
       if (tableRows.length) blocks.push({ kind: "table", tableRows, hasHeader });
       return;
     }
+    const parseCssPt = (val) => {
+      if (!val) return 0;
+      const m = /^([\d.]+)\s*(pt|px|in|mm|cm)?$/i.exec(String(val).trim());
+      if (!m) return 0;
+      const num = parseFloat(m[1]);
+      if (!Number.isFinite(num) || num <= 0) return 0;
+      const unit = (m[2] || "px").toLowerCase();
+      if (unit === "pt") return Math.round(num);
+      if (unit === "in") return Math.round(num * 72);
+      if (unit === "cm") return Math.round(num * 28.35);
+      if (unit === "mm") return Math.round(num * 2.835);
+      return Math.round(num * 0.75);
+    };
+    if (tag === "blockquote") {
+      flushBlock();
+      curBlock = { kind: "paragraph", lines: [], align: getNodeAlign(node), customIndentPt: 36 };
+      node.childNodes.forEach(c => walk(c, nb, ni, nu, nf, ns, listType, nc, nbg));
+      flushBlock();
+      return;
+    }
     if (tag === "p" || tag === "div" || tag === "tr") {
       flushBlock();
       const isExplicitBlank =
@@ -361,7 +381,12 @@ export function parseRichHtml(htmlStr, forcedMode = "auto", alignOpts = {}) {
         !(node.textContent || "").trim() &&
         !node.querySelector("img, table, hr, p, div, ul, ol, h1, h2, h3, h4, h5, h6") &&
         Boolean(node.querySelector("br") || (node.innerHTML || "").includes("&nbsp;") || node.childNodes.length === 0);
-      curBlock = { kind: "paragraph", lines: [], align: getNodeAlign(node), isExplicitBlank };
+      const customIndentPt = Math.max(
+        parseCssPt(node.style && node.style.marginLeft),
+        parseCssPt(node.style && node.style.paddingLeft)
+      );
+      const customFirstLinePt = parseCssPt(node.style && node.style.textIndent);
+      curBlock = { kind: "paragraph", lines: [], align: getNodeAlign(node), isExplicitBlank, customIndentPt, customFirstLinePt };
       node.childNodes.forEach(c => walk(c, nb, ni, nu, nf, ns, listType, nc, nbg));
       flushBlock();
       return;
@@ -532,8 +557,8 @@ export function getParagraphFormatting(blk) {
 
   let beforePt = 0;
   let afterPt = 0;
-  let indentPt = 0;
-  let firstLinePt = 0;
+  let indentPt = blk.customIndentPt || 0;
+  let firstLinePt = blk.customFirstLinePt || 0;
   if (blk.kind === "heading") {
     beforePt = 4;
     afterPt = 3;
