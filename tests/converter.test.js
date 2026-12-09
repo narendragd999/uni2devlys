@@ -122,5 +122,10 @@ describe("DevLys 010 -> Unicode Reverse Converter", () => {
     expect(engText).toContain("M/S");
     expect(engText).toContain("(");
     expect(engText).toContain(")");
+
+    const nesdaRuns = splitDevlysPdfRuns("lanHkZ% DoIT&C, jktLFkku ds i= (NeSDA) 2025 Citizen Survey esa");
+    const nesdaEng = nesdaRuns.filter(r => !r.isHindi).map(r => r.text).join(" ");
+    expect(nesdaEng).toContain("DoIT&C");
+    expect(nesdaEng).toContain("NeSDA");
   });
 });

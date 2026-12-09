@@ -333,7 +333,8 @@ const COMMON_ENGLISH = new Set([
   "egov", "protean", "technologies", "limited", "private", "india", "computers",
   "services", "village", "panchayat", "samiti", "tehsil", "dist", "pin",
   "kiosk", "address", "name", "code", "sla", "action", "fraud", "priority",
-  "house", "hold", "yojana", "antyodaya", "anna", "udaipur", "rajasthan"
+  "house", "hold", "yojana", "antyodaya", "anna", "udaipur", "rajasthan",
+  "nesda", "doit", "doit&c", "risl", "uidai", "nic", "csc", "otp", "gps", "vc"
 ]);
 
 export function isLikelyDevlysText(text) {
@@ -351,6 +352,8 @@ export function isDevlysToken(tok) {
   const stripped = tok.replace(/^[.,:;()[\]{}"']+|[.,:;()[\]{}"']+$/g, "");
   if (stripped && COMMON_ENGLISH.has(stripped.toLowerCase())) return false;
   if (/^[A-Z]{3,}$/.test(stripped)) return false;
+  if (/^[A-Za-z]+&[A-Za-z]+$/.test(stripped)) return false;
+  if (/^[A-Za-z]{1,2}[A-Z]{2,}$/.test(stripped) || /^[A-Z][a-z][A-Z]{2,}[a-z]*$/.test(stripped)) return false;
   if (/^[A-Z0-9]{1,3}\/[A-Z0-9]{1,3}$/.test(stripped)) return false;
   if (tok.includes("/") && (/\d/.test(tok) || /\/[A-Z]{2,}/.test(tok) || /^[A-Z0-9.()\-]+\//.test(tok) || /(?:^|\/)(?:Tech|Vol|DoIT|RISL|SPL|IT|NIC|E-?Mitra)\b/i.test(tok))) return false;
   if (stripped.includes("-") && /^[A-Za-z0-9-]+$/.test(stripped)) return false;
