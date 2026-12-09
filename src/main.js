@@ -1535,69 +1535,41 @@ document.getElementById("btnDownloadDocx").addEventListener("click", async () =>
 document.getElementById("btnDownloadDoc").addEventListener("click", () => {
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
-  const bodyHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, false, refOpts);
-  let { headerHtml, footerHtml } = buildHeaderFooterParts(hFont, eFont, hSize, eSize, hdr, ftr, logo, logoW, refOpts);
+  let fullHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, true, refOpts);
   const m = getPageMarginsMm();
 
-  const logoCidUrl = "file:///C:/uni2devlys-logo.png";
-  const hfCidUrl = "file:///C:/uni2devlys-hf.htm";
-  if (logo && headerHtml) {
-    headerHtml = headerHtml.split(logo).join(logoCidUrl);
+  const logoCid = "uni2devlys-logo";
+  const hasLogo = Boolean(logo && logo.includes(","));
+  if (hasLogo) {
+    fullHtml = fullHtml.split(logo).join(`cid:${logoCid}`);
   }
-
-  const hasHf = Boolean(headerHtml || footerHtml);
-  const topMargin = headerHtml ? `${Math.max(m.top, 36)}mm` : `${m.top}mm`;
-  const botMargin = footerHtml ? `${Math.max(m.bottom, 22)}mm` : `${m.bottom}mm`;
-  const pageRefs =
-    (headerHtml ? `mso-header: url("${hfCidUrl}") h1; ` : "") +
-    (footerHtml ? `mso-footer: url("${hfCidUrl}") f1;` : "");
 
   const docHtml =
     `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">` +
     `<head><meta charset="utf-8"><title>Converted Document</title>` +
-    `<style>@page Section1 { size: 210mm 297mm; margin: ${topMargin} ${m.right}mm ${botMargin} ${m.left}mm; mso-header-margin: 8mm; mso-footer-margin: 8mm; ${pageRefs} } div.Section1 { page: Section1; }</style>` +
-    `</head><body><div class="Section1">${bodyHtml}</div></body></html>`;
+    `<style>@page Section1 { size: 210mm 297mm; margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm; } div.Section1 { page: Section1; }</style>` +
+    `</head><body><div class="Section1">${fullHtml}</div></body></html>`;
 
   const filename = suggestFilename(inputEl.innerText || "", ".doc", chkRefRowEl.checked ? dinankInputEl.value : "");
   let blob;
-  if (hasHf || (logo && logo.includes(","))) {
+  if (hasLogo) {
     const boundary = "----=_NextPart_Uni2DevLys_001";
-    let mhtml =
+    const mimeMatch = /^data:([^;]+);base64,/.exec(logo);
+    const imgMime = mimeMatch ? mimeMatch[1] : "image/png";
+    const imgB64 = logo.split(",")[1] || "";
+    const mhtml =
       `MIME-Version: 1.0\r\n` +
       `Content-Type: multipart/related; boundary="${boundary}"\r\n\r\n` +
       `--${boundary}\r\n` +
       `Content-Type: text/html; charset="utf-8"\r\n` +
       `Content-Transfer-Encoding: 8bit\r\n\r\n` +
-      `${docHtml}\r\n\r\n`;
-
-    if (hasHf) {
-      const hfDoc =
-        `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">` +
-        `<head><meta charset="utf-8"></head><body>` +
-        (headerHtml ? `<div style="mso-element:header" id="h1">${headerHtml}</div>` : "") +
-        (footerHtml ? `<div style="mso-element:footer" id="f1">${footerHtml}</div>` : "") +
-        `</body></html>`;
-      mhtml +=
-        `--${boundary}\r\n` +
-        `Content-Location: ${hfCidUrl}\r\n` +
-        `Content-Type: text/html; charset="utf-8"\r\n` +
-        `Content-Transfer-Encoding: 8bit\r\n\r\n` +
-        `${hfDoc}\r\n\r\n`;
-    }
-
-    if (logo && logo.includes(",")) {
-      const mimeMatch = /^data:([^;]+);base64,/.exec(logo);
-      const imgMime = mimeMatch ? mimeMatch[1] : "image/png";
-      const imgB64 = logo.split(",")[1] || "";
-      mhtml +=
-        `--${boundary}\r\n` +
-        `Content-Location: ${logoCidUrl}\r\n` +
-        `Content-Transfer-Encoding: base64\r\n` +
-        `Content-Type: ${imgMime}\r\n\r\n` +
-        `${imgB64}\r\n\r\n`;
-    }
-
-    mhtml += `--${boundary}--\r\n`;
+      `${docHtml}\r\n\r\n` +
+      `--${boundary}\r\n` +
+      `Content-ID: <${logoCid}>\r\n` +
+      `Content-Transfer-Encoding: base64\r\n` +
+      `Content-Type: ${imgMime}\r\n\r\n` +
+      `${imgB64}\r\n\r\n` +
+      `--${boundary}--\r\n`;
     blob = new Blob([mhtml], { type: "application/msword" });
   } else {
     blob = new Blob(["\ufeff", docHtml], { type: "application/msword" });
