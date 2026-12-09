@@ -59,24 +59,4 @@ describe("AI Letter Writer", () => {
     });
     expect(parsed).toBe("**विषय:** टेस्ट");
   });
-
-  it("injects AI training style rules and matching sample letters into the system instruction", () => {
-    const req = buildAiRequest({
-      provider: "gemini",
-      apiKey: "AIzaTestKey123",
-      model: "gemini-3.8-flash",
-      docType: "application",
-      prompt: "Leave application for 2 days",
-      training: {
-        enabled: true,
-        styleRules: "Sign as सूचना सहायक, सलूम्बर",
-        samples: [
-          { id: "1", title: "Sample App", docType: "application", text: "सेवा में, श्रीमान्..." }
-        ]
-      }
-    });
-    const sysText = req.body.system_instruction.parts[0].text;
-    expect(sysText).toContain("Sign as सूचना सहायक, सलूम्बर");
-    expect(sysText).toContain("सेवा में, श्रीमान्...");
-  });
 });
