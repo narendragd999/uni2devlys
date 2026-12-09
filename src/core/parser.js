@@ -618,19 +618,19 @@ export function getParagraphFormatting(blk, prevBlk = null) {
     beforePt = (!prevBlk || prevBlk.align !== "right") ? 24 : 0;
     afterPt = 0;
   } else if (isSubject) {
-    beforePt = 6;
-    afterPt = 4;
-    indentPt = 36;
-  } else if (isRef) {
     beforePt = 4;
     afterPt = 2;
     indentPt = 36;
+  } else if (isRef) {
+    beforePt = 4;
+    afterPt = 0;
+    indentPt = 36;
   } else if (isSalutation) {
-    beforePt = 6;
-    afterPt = 4;
+    beforePt = 4;
+    afterPt = 2;
   } else if (isCopyTo) {
-    beforePt = 8;
-    afterPt = 3;
+    beforePt = 6;
+    afterPt = 0;
   } else if (plain.length >= 60 && !/^(?:File\s*:|क्रमांक|Øekad|राजस्थान\s+सरकार|कार्यालय)/i.test(plain)) {
     afterPt = 6;
   }
@@ -733,7 +733,7 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
       }
       i--;
       const listIndentCss = isAfterRef ? "margin-left:36pt;padding-left:18pt;" : "";
-      parts.push(`<${tag} style="${markerStyle}margin-top:2pt;margin-bottom:4pt;${listIndentCss}">${items.join("")}</${tag}>`);
+      parts.push(`<${tag} style="${markerStyle}margin-top:0pt;margin-bottom:2pt;${listIndentCss}">${items.join("")}</${tag}>`);
       continue;
     }
     if (blk.kind === "hr") {

@@ -423,7 +423,7 @@ main.focus-preview .pane:first-child {
   padding: 16px 20px;
   font-family: "Segoe UI", sans-serif;
   font-size: 14pt;
-  line-height: 1.3;
+  line-height: 1.15;
   overflow-y: auto;
   outline: none;
   background: #fff;
@@ -436,7 +436,7 @@ main.focus-preview .pane:first-child {
 }
 
 .wysiwyg-editor p {
-  margin: 0 0 4pt 0;
+  margin: 0;
 }
 
 .wysiwyg-editor span[style*="DevLys"],

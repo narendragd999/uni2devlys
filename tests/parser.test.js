@@ -94,7 +94,7 @@ describe("Markdown & Rich HTML Parsers", () => {
     expect(html).toContain("margin-left:36pt;");
     expect(html).toContain("text-indent:36pt;");
     expect(html).toContain("margin-top:0pt;margin-bottom:6pt;");
-    expect(html).toContain("margin-top:8pt;margin-bottom:3pt;");
+    expect(html).toContain("margin-top:6pt;margin-bottom:0pt;");
     expect(html).not.toContain("fMftVy");
   });
 

@@ -454,6 +454,9 @@ function recompute(skipSave = false) {
   currentBlocks = parseRichHtml(inputEl.innerHTML, typingMode, getAlignOpts());
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+  if (inputEl && refOpts && refOpts.lineSpacing) {
+    inputEl.style.lineHeight = refOpts.lineSpacing;
+  }
   const prevTitle = document.getElementById("previewHeaderTitle");
   if (prevTitle) prevTitle.textContent = `2. A4 Live Preview (${hFont} ${hSize}pt + ${eFont} ${eSize}pt)`;
   const fontsBtn = document.getElementById("btnFontsMenu");
@@ -1453,6 +1456,9 @@ document.getElementById("btnCopyWord").addEventListener("click", async () => {
   const btn = document.getElementById("btnCopyWord");
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+  if (inputEl && refOpts && refOpts.lineSpacing) {
+    inputEl.style.lineHeight = refOpts.lineSpacing;
+  }
   const bodyHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, false, refOpts);
   const fullHtml =
     `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">` +
@@ -1540,6 +1546,9 @@ document.getElementById("btnDownloadDoc").addEventListener("click", () => {
   window.__captureIncrementalAiLearning?.();
   const [hFont, eFont, hSize, eSize] = getOpts();
   const [hdr, ftr, krm, dnk, logo, logoW, refOpts] = getHeaderFooter();
+  if (inputEl && refOpts && refOpts.lineSpacing) {
+    inputEl.style.lineHeight = refOpts.lineSpacing;
+  }
   let fullHtml = blocksToWordHtml(currentBlocks, hFont, eFont, hSize, eSize, hdr, ftr, krm, dnk, logo, logoW, true, refOpts);
   const m = getPageMarginsMm();
 
