@@ -872,9 +872,9 @@ const quickChkRefRowEl = document.getElementById("quickChkRefRow");
 const filePresetSelectEl = document.getElementById("filePresetSelect");
 const FILE_PRESETS_KEY = "uni2devlys_file_presets_v1";
 const DEFAULT_FILE_PRESETS = [
-  "File : F.9(1)(1)E-MITRA/DOIT&C/2023-00060-4218653",
-  "क्रमांक : F.9(1)(1)E-MITRA/DOIT&C/2026/",
-  "क्रमांक : ____________"
+  "क्रमांक : ____________",
+  "File : F.( )/Dept/2026/",
+  "क्रमांक : प.1( )/कार्यालय/2026/"
 ];
 
 function updateRefMenuLabel() {
