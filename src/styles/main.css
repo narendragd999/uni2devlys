@@ -704,12 +704,15 @@ main.focus-preview ~ .ad-slot {
 @media print {
   @page {
     size: A4;
-    margin: 15mm 18mm 22mm 18mm;
+    margin: 15mm 18mm 20mm 18mm;
   }
+  html,
   body {
-    height: auto;
-    background: #fff;
-    display: block;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    display: block !important;
   }
   header,
   .toolbar,
@@ -720,35 +723,34 @@ main.focus-preview ~ .ad-slot {
   .pane-header {
     display: none !important;
   }
-  main {
-    display: block;
-    padding: 0;
-    margin: 0;
-  }
-  .pane {
-    border: none;
-    border-radius: 0;
-    overflow: visible;
-  }
+  main,
+  .pane,
   .preview-viewport {
-    padding: 0;
-    background: #fff;
-    overflow: visible;
-    display: block;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
   }
   #preview {
-    padding: 0;
-    box-shadow: none;
-    min-height: auto;
-    max-width: none;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
     transform: none !important;
-    overflow: visible;
+    overflow: visible !important;
   }
-  .print-footer {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+  #preview .print-footer {
+    position: static !important;
+    margin-top: 14pt !important;
     background: #fff;
   }
 }

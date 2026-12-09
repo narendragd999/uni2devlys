@@ -360,10 +360,11 @@ export async function generateDocxBlob({
     }
     if (logoDataUrl) {
       const dims = await getImageDimensions(logoDataUrl, logoWidth);
+      const imgType = /^data:image\/jpe?g/i.test(logoDataUrl) ? "jpg" : "png";
       const imgRun = new ImageRun({
         data: dataUrlToUint8Array(logoDataUrl),
         transformation: { width: dims.width, height: dims.height },
-        type: "png"
+        type: imgType
       });
       const logoColDxa = Math.min(
         Math.round(contentWidthDxa * 0.45),
@@ -424,6 +425,8 @@ export async function generateDocxBlob({
         );
       }
     }
+    // Word 2010 requires <w:hdr> to end with a <w:p> after any <w:tbl>
+    headerChildren.push(new Paragraph({ spacing: { before: 0, after: 0, line: 240 }, children: [] }));
   }
 
   // Native Word Footer
