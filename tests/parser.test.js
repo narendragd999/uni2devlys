@@ -151,10 +151,10 @@ describe("Markdown & Rich HTML Parsers", () => {
   });
 
   it("snaps Tab non-breaking spaces and CSS indents before DevLys spans to exact 36pt alignment", () => {
-    const htmlIn = `<p>lsok esa]</p><p>\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0<span style="font-family:'Kruti Dev 010';">Jheku~</span></p><p style="margin-left:36pt;">bfUnjk</p>`;
+    const htmlIn = `<p>lsok esa]</p><p>\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0<span style="font-family:'Kruti Dev 010';">Jheku~</span></p><p>\u00a0 \u00a0 \u00a0<span style="font-family:'Kruti Dev 010';">lwpuk</span></p><p style="margin-left:36pt;">bfUnjk</p>`;
     const blocks = parseRichHtml(htmlIn, "devlys");
     const out = blocksToWordHtml(blocks, "Kruti Dev 010", "Times New Roman", 12, 12);
-    expect(out).toContain("margin-left:36pt;");
+    expect(out.match(/margin-left:36pt;/g)).toHaveLength(3);
     expect(out).not.toContain("\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0");
   });
 });

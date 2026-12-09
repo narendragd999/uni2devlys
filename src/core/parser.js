@@ -561,14 +561,24 @@ export function getParagraphFormatting(blk) {
   let firstLinePt = blk.customFirstLinePt || 0;
   let stripLeadingNbsp = 0;
 
-  // Snap leading Tab-inserted \u00a0 runs (>= 4 spaces) to exact 36pt (0.5in) tab stops
-  // so multiple tabbed lines align identically regardless of DevLys vs Times New Roman space widths.
-  if (!indentPt && !blk.align && blk.lines && blk.lines.length === 1 && blk.lines[0].length) {
-    const firstTxt = blk.lines[0][0].text || "";
-    const tabMatch = /^(\u00a0{4,}| {4,})/.exec(firstTxt);
-    if (tabMatch) {
-      stripLeadingNbsp = tabMatch[1].length;
-      const tabStops = Math.max(1, Math.round(stripLeadingNbsp / 6));
+  // Snap leading Tab/space runs (>= 4 chars of \u00a0 or space, even alternating or split across runs)
+  // to exact 36pt (0.5in) tab stops so every indented line aligns identically.
+  if (!indentPt && !blk.align && blk.lines && blk.lines.length && blk.lines[0].length) {
+    let leadLen = 0;
+    for (const r of blk.lines[0]) {
+      if (r.isBreak || r.isImage) break;
+      const t = r.text || "";
+      const m = /^([\u00a0 ]+)/.exec(t);
+      if (m) {
+        leadLen += m[1].length;
+        if (m[1].length < t.length) break;
+      } else {
+        break;
+      }
+    }
+    if (leadLen >= 4) {
+      stripLeadingNbsp = leadLen;
+      const tabStops = Math.max(1, Math.round(leadLen / 6));
       indentPt = tabStops * 36;
     }
   }
@@ -615,6 +625,26 @@ export function isDuplicateTopRefBlock(blk, kramankText = "", dinankText = "") {
     }
   }
   return Boolean(splitRefDateLineRuns(blk));
+}
+
+export function stripLeadingSpacesFromRuns(runs, count) {
+  if (!count || !runs || !runs.length) return runs;
+  let rem = count;
+  const out = [];
+  for (const r of runs) {
+    if (rem > 0 && !r.isBreak && !r.isImage) {
+      const t = r.text || "";
+      if (t.length <= rem) {
+        rem -= t.length;
+        continue;
+      }
+      out.push({ ...r, text: t.slice(rem) });
+      rem = 0;
+    } else {
+      out.push(r);
+    }
+  }
+  return out;
 }
 
 export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "", ftrText = "", kramankText = "", dinankText = "", logoDataUrl = "", logoWidth = 140, includeHeaderFooter = true, refOpts = {}) {
@@ -702,9 +732,7 @@ export function blocksToWordHtml(blocks, hFont, eFont, hSize, eSize, hdrText = "
     }
     const fmt = getParagraphFormatting(blk);
     const linesForRender = fmt.stripLeadingNbsp > 0
-      ? blk.lines.map((l, idx) => idx === 0 && l.length
-          ? [{ ...l[0], text: (l[0].text || "").slice(fmt.stripLeadingNbsp) }, ...l.slice(1)]
-          : l)
+      ? blk.lines.map((l, idx) => (idx === 0 ? stripLeadingSpacesFromRuns(l, fmt.stripLeadingNbsp) : l))
       : blk.lines;
     const renderedLines = linesForRender.map(l => l.map(r => renderRunHtml(r, hFont, eFont, hSize, eSize)).join(""));
     const inner = renderedLines.map((ln, idx) => (ln || (idx === renderedLines.length - 1 ? "&nbsp;" : ""))).join("<br/>") || "&nbsp;";

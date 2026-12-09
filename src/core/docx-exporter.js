@@ -18,7 +18,7 @@ import {
   WidthType
 } from "docx";
 import { isLikelyDevlysText } from "./devlys-converter.js";
-import { getParagraphFormatting, isDuplicateTopRefBlock, parseInlineMarkdown, parseRichHtml, splitRefDateLineRuns } from "./parser.js";
+import { getParagraphFormatting, isDuplicateTopRefBlock, parseInlineMarkdown, parseRichHtml, splitRefDateLineRuns, stripLeadingSpacesFromRuns } from "./parser.js";
 
 function parsePtSize(customSize, fallbackPt) {
   if (!customSize) return fallbackPt;
@@ -298,9 +298,7 @@ export async function generateDocxBlob({
 
     const fmt = getParagraphFormatting(blk);
     const linesForDocx = fmt.stripLeadingNbsp > 0
-      ? blk.lines.map((l, idx) => idx === 0 && l.length
-          ? [{ ...l[0], text: (l[0].text || "").slice(fmt.stripLeadingNbsp) }, ...l.slice(1)]
-          : l)
+      ? blk.lines.map((l, idx) => (idx === 0 ? stripLeadingSpacesFromRuns(l, fmt.stripLeadingNbsp) : l))
       : blk.lines;
     const pRuns = [];
     linesForDocx.forEach((l, lIdx) => {
