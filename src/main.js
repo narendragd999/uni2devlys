@@ -2797,13 +2797,17 @@ function initAiAssistant() {
       btn.classList.remove("voice-listening");
       btn.textContent = idleLabel;
     };
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       if (listening) {
         stop();
         onStatus("Voice input stopped.");
         return;
       }
       try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach(t => t.stop());
+        }
         rec = new SpeechRec();
         rec.lang = langGetter ? langGetter() : "hi-IN";
         rec.continuous = true;
@@ -2824,8 +2828,8 @@ function initAiAssistant() {
           if (interim.trim()) onStatus(`Hearing: "${interim.trim()}"`);
         };
         rec.onerror = (ev) => {
-          onStatus(ev.error === "not-allowed"
-            ? "Microphone permission denied. Please allow mic access in browser."
+          onStatus(ev.error === "not-allowed" || ev.error === "service-not-allowed"
+            ? "Mic blocked: Check Windows Settings → Privacy → Microphone (Allow desktop apps) & Chrome Site Settings."
             : `Voice error: ${ev.error}`);
           stop();
         };
@@ -2834,7 +2838,13 @@ function initAiAssistant() {
         };
         rec.start();
       } catch (err) {
-        onStatus(`Could not start voice input: ${err.message}`);
+        if (err && err.name === "NotFoundError") {
+          onStatus("No microphone detected on this PC. Please connect/enable a mic.");
+        } else if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+          onStatus("Mic blocked: Enable Microphone in Windows Privacy Settings & Chrome Site Settings.");
+        } else {
+          onStatus(`Could not start voice input: ${err.message}`);
+        }
         stop();
       }
     });
