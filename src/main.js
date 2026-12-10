@@ -2774,7 +2774,98 @@ function initAiAssistant() {
     });
   });
   document.getElementById("btnCloseAi").addEventListener("click", () => {
+    if (aiVoiceCtrl) aiVoiceCtrl.stop();
     aiModalEl.style.display = "none";
+  });
+
+  // ---- Voice Dictation (Web Speech API) ----
+  function attachVoiceDictation({ btn, langGetter, onFinal, onStatus, idleLabel }) {
+    if (!btn) return null;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      btn.addEventListener("click", () => {
+        onStatus("Voice input requires Chrome or Edge browser.");
+      });
+      return null;
+    }
+    let rec = null;
+    let listening = false;
+    const stop = () => {
+      if (!listening) return;
+      listening = false;
+      try { rec && rec.stop(); } catch (_) {}
+      btn.classList.remove("voice-listening");
+      btn.textContent = idleLabel;
+    };
+    btn.addEventListener("click", () => {
+      if (listening) {
+        stop();
+        onStatus("Voice input stopped.");
+        return;
+      }
+      try {
+        rec = new SpeechRec();
+        rec.lang = langGetter ? langGetter() : "hi-IN";
+        rec.continuous = true;
+        rec.interimResults = true;
+        listening = true;
+        btn.classList.add("voice-listening");
+        btn.textContent = "🔴 Listening...";
+        onStatus(`Listening (${rec.lang})... speak now.`);
+        rec.onresult = (ev) => {
+          let interim = "";
+          let finals = "";
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const tr = ev.results[i][0]?.transcript || "";
+            if (ev.results[i].isFinal) finals += tr;
+            else interim += tr;
+          }
+          if (finals.trim()) onFinal(finals.trim());
+          if (interim.trim()) onStatus(`Hearing: "${interim.trim()}"`);
+        };
+        rec.onerror = (ev) => {
+          onStatus(ev.error === "not-allowed"
+            ? "Microphone permission denied. Please allow mic access in browser."
+            : `Voice error: ${ev.error}`);
+          stop();
+        };
+        rec.onend = () => {
+          if (listening) stop();
+        };
+        rec.start();
+      } catch (err) {
+        onStatus(`Could not start voice input: ${err.message}`);
+        stop();
+      }
+    });
+    return { stop };
+  }
+
+  const aiVoiceLangEl = document.getElementById("aiVoiceLangSelect");
+  const aiVoiceCtrl = attachVoiceDictation({
+    btn: document.getElementById("btnAiVoiceInput"),
+    langGetter: () => (aiVoiceLangEl ? aiVoiceLangEl.value : "hi-IN"),
+    idleLabel: "🎙️ Voice Input",
+    onStatus: (msg) => { statusAiEl.textContent = msg; },
+    onFinal: (text) => {
+      const cur = promptEl.value;
+      const sep = cur && !/[\s\n]$/.test(cur) ? " " : "";
+      promptEl.value = `${cur}${sep}${text}`;
+      promptEl.scrollTop = promptEl.scrollHeight;
+      statusAiEl.textContent = "✓ Voice added to instructions.";
+    }
+  });
+
+  attachVoiceDictation({
+    btn: document.getElementById("btnEditorVoice"),
+    langGetter: () => (currentTypingMode === "english" ? "en-IN" : "hi-IN"),
+    idleLabel: "🎙️",
+    onStatus: (msg) => { statusEl.textContent = msg; },
+    onFinal: (text) => {
+      inputEl.focus();
+      document.execCommand("insertText", false, `${text} `);
+      recompute();
+    }
   });
 
   btnAttachRef.addEventListener("click", () => refFileEl.click());

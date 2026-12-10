@@ -551,10 +551,21 @@
         <button type="button" class="ai-chip-btn" data-doctype="meeting_notice" data-prompt="जिला स्तरीय समीक्षा बैठक की सूचना (दिनांक, समय, स्थान एवं एजेंडा बिंदुओं सहित) तैयार करें।">Meeting Notice</button>
       </div>
 
-      <label style="font-size:13px;font-weight:600;">
-        Instructions / Key Points (Hindi, English, or Hinglish):
-        <textarea id="aiPromptInput" rows="4" placeholder="e.g., Write a 3-day clarification notice for unauthorized absence, or summarize the attached screenshot into an office order..." style="width:100%;margin-top:4px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;resize:vertical;"></textarea>
-      </label>
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+          <label for="aiPromptInput" style="font-size:13px;font-weight:600;margin:0;">
+            Instructions / Key Points (Hindi, English, or Hinglish):
+          </label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="aiVoiceLangSelect" title="Voice Dictation Language" style="font-size:11.5px;padding:2px 6px;">
+              <option value="hi-IN" selected>🇮🇳 Hindi / Hinglish (hi-IN)</option>
+              <option value="en-IN">🇮🇳 English (en-IN)</option>
+            </select>
+            <button id="btnAiVoiceInput" type="button" title="Speak your instructions (Hindi, English, or Hinglish)" style="padding:3px 10px;font-size:12px;">🎙️ Voice Input</button>
+          </div>
+        </div>
+        <textarea id="aiPromptInput" rows="4" placeholder="e.g., Write a 3-day clarification notice for unauthorized absence, or click 🎙️ Voice Input and speak in Hindi/English/Hinglish..." style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;resize:vertical;"></textarea>
+      </div>
 
       <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;">
         <button id="btnAiGenerate" type="button" class="btn-blue" style="padding:7px 16px;font-size:13px;">✨ Generate Letter</button>
@@ -704,6 +715,7 @@
           <button id="fmtLinesToTable" type="button" title="Convert selected lines into a Table (useful for Google Lens paste)">⊞→Table</button>
           <button id="fmtHr" type="button" title="Insert Divider Line">―</button>
           <button id="fmtSignature" type="button" title="Draw &amp; Insert Manual Signature">✒ Sign</button>
+          <button id="btnEditorVoice" type="button" title="Voice Dictation into Editor (Hindi / English)">🎙️</button>
           <button id="fmtFind" type="button" title="Find &amp; Replace (Ctrl+H)">🔍</button>
           <button id="btnCleanBlankLines" type="button" title="Remove extra blank lines &amp; trailing spaces">🧹 Clean</button>
         </div>
