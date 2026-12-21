@@ -321,7 +321,7 @@ export async function fetchAvailableModels(provider, apiKey = "", customBaseUrl 
     }));
 }
 
-export async function generateLetterWithAI(opts) {
+async function sendAiRequest(opts) {
   const req = buildAiRequest(opts);
   const fetchUrl = req.useProxy ? "/api/ai-proxy" : req.url;
   const fetchBody = req.useProxy
@@ -340,4 +340,30 @@ export async function generateLetterWithAI(opts) {
     throw new Error(typeof errMsg === "string" ? errMsg : JSON.stringify(errMsg));
   }
   return parseAiResponse(opts.provider, data);
+}
+
+export async function generateLetterWithAI(opts) {
+  try {
+    return await sendAiRequest(opts);
+  } catch (err) {
+    const msg = String(err?.message || "");
+    const isDegraded = /DEGRADED|cannot be invoked|Service Unavailable|503/i.test(msg);
+    if (opts.provider === "nvidia" && isDegraded) {
+      const hasImages = Boolean(
+        (opts.referenceImage && (opts.referenceImage.base64 || opts.referenceImage.dataUrl)) ||
+        (Array.isArray(opts.referenceImages) && opts.referenceImages.some(img => img && (img.base64 || img.dataUrl)))
+      );
+      const fallbacks = hasImages
+        ? ["meta/llama-3.2-90b-vision-instruct", "nvidia/nemotron-3.5-super-vl-120b-a12b"]
+        : ["meta/llama-3.3-70b-instruct", "qwen/qwen2.5-72b-instruct", "nvidia/nemotron-3-ultra-550b-a55b"];
+      for (const fb of fallbacks) {
+        if (fb === opts.model) continue;
+        try {
+          return await sendAiRequest({ ...opts, model: fb });
+        } catch (_) {}
+      }
+      throw new Error(`NVIDIA model is temporarily degraded on NVIDIA servers (${msg}). Please select another Model or switch to Google Gemini.`);
+    }
+    throw err;
+  }
 }
